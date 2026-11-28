@@ -54,13 +54,13 @@ function formatMonthDay(iso: string) {
 }
 
 function formatEventDate(iso: string) {
-  return new Date(iso).toLocaleString("en-US", {
+  return new Date(iso).toLocaleString("en-IN", {
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
-    timeZone: "UTC",
+    timeZone: "Asia/Kolkata",
   });
 }
 
@@ -355,7 +355,7 @@ export function UsagePanel({ initial }: { initial: DashboardPayload }) {
   );
 
   function exportCsv() {
-    const header = ["Date (UTC)", "Type", "Model", "Tokens", "Cost"];
+    const header = ["Date (IST)", "Type", "Model", "Tokens", "Cost"];
     const lines = filteredEvents.map((e) => {
       const type = eventType(e);
       return [
@@ -483,7 +483,7 @@ export function UsagePanel({ initial }: { initial: DashboardPayload }) {
           <table className="w-full min-w-[640px] border-collapse text-sm">
             <thead>
               <tr className="border-b border-black/6 text-left text-xs text-black/40">
-                <th className="px-5 py-3 font-medium">Date (UTC)</th>
+                <th className="px-5 py-3 font-medium">Date (IST)</th>
                 <th className="px-3 py-3 font-medium">Type</th>
                 <th className="px-3 py-3 font-medium">Model</th>
                 <th className="px-3 py-3 text-right font-medium">Tokens</th>

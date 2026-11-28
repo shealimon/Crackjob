@@ -1,0 +1,71 @@
+{
+  "phase": "intent-probes-final",
+  "generatedRows": 12,
+  "errors": 0,
+  "luna": {
+    "model": "gpt-6-luna",
+    "answers": 6,
+    "avgTotal": 71.55,
+    "avgStar": 15.83,
+    "avgRelevance": 12.27,
+    "avgPersonalization": 8.83,
+    "avgNatural": 10,
+    "avgResult": 6.5,
+    "avgConciseness": 4.75,
+    "fabricationIncidents": 0,
+    "avgLatencyMs": 1894,
+    "avgInputTokens": 3604,
+    "avgOutputTokens": 145,
+    "totalTokens": 22491,
+    "avgWords": 119,
+    "cost": "not calculable — no per-token pricing table for these model IDs in this codebase"
+  },
+  "haiku": {
+    "model": "claude-haiku-5-5",
+    "answers": 6,
+    "avgTotal": 73.27,
+    "avgStar": 14.42,
+    "avgRelevance": 10.88,
+    "avgPersonalization": 9.2,
+    "avgNatural": 10,
+    "avgResult": 6.83,
+    "avgConciseness": 5,
+    "fabricationIncidents": 0,
+    "avgLatencyMs": 2587,
+    "avgInputTokens": 5808,
+    "avgOutputTokens": 254,
+    "totalTokens": 36376,
+    "avgWords": 160,
+    "cost": "not calculable — no per-token pricing table for these model IDs in this codebase"
+  },
+  "categories": {
+    "Intent probe: experience": {
+      "luna": 75.3,
+      "haiku": 77.6
+    },
+    "Intent probe: failure": {
+      "luna": 75.7,
+      "haiku": 81.6
+    },
+    "Intent probe: opinion": {
+      "luna": 54.3,
+      "haiku": 52.8
+    },
+    "Intent probe: strength": {
+      "luna": 75.1,
+      "haiku": 77.7
+    },
+    "Intent probe: situational": {
+      "luna": 70.2,
+      "haiku": 72.9
+    },
+    "Intent probe: learning": {
+      "luna": 78.7,
+      "haiku": 77
+    }
+  },
+  "questionWise": [],
+  "scenarios": [
+    "detailed"
+  ]
+}

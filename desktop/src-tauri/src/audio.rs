@@ -22,17 +22,27 @@ const POST_ROLL_MS: u32 = 40;
 /// Long spoken prompts (Translate / interviewer reading) need one coherent clip.
 /// 8s forced mid-problem splits → slow STT per fragment + broken merge → no answer.
 const MAX_UTTERANCE_MS: u32 = 45_000;
+/// Mid-speech preview clips keep only the last few seconds so STT stays fast.
+const PROGRESS_PEEK_MAX_MS: u32 = 9_000;
 
 /// How long a pause must last before we treat speech as "ended".
 /// Short Qs need enough silence that a breath between words ("args" … "and kwargs")
 /// does not split the question into a truncated clip.
 fn silence_end_ms(speech_ms: u32) -> u32 {
-    if speech_ms < 2_200 {
-        280
+    if speech_ms < 900 {
+        // "Yes," / "Okay," before constraint facts — 280ms split into yes + N is up to…
+        520
+    } else if speech_ms < 2_200 {
+        360
     } else if speech_ms < 7_000 {
-        400
+        // Breath before "and regular synchronous…" after "async await" was splitting the ask.
+        480
+    } else if speech_ms < 18_000 {
+        // NaturalReader / Translate pause between sentences (~500–700ms). 560ms split
+        // "…explain your approach" from "first and then write the code".
+        620
     } else {
-        560
+        920
     }
 }
 
@@ -369,17 +379,33 @@ impl AudioEngine {
 
     /// Copy the in-progress utterance once the interviewer has paused, without
     /// consuming it — so Whisper can run during the remaining silence wait.
-    pub fn peek_chunk(&self, min_ms: u32) -> Option<AudioChunk> {
-        self.peek_internal(min_ms, false)
+    ///
+    /// `min_duration_ms`: the caller only wants audio when the clip is longer than
+    /// this (it already has a speculative STT of that length). When the clip is not
+    /// longer, an empty-audio stub with the real duration is returned — "speech is
+    /// there, nothing new" — so the copy, WAV encode, base64 and IPC are skipped.
+    /// The caller polls every ~25ms, so without this each tick shipped ~100–300KB
+    /// of base64 audio across IPC just to have it thrown away.
+    pub fn peek_chunk(&self, min_ms: u32, min_duration_ms: Option<u32>) -> Option<AudioChunk> {
+        self.peek_internal(min_ms, false, min_duration_ms)
     }
 
     /// Mid-speech preview — no silence wait. Lets STT start while the interviewer
     /// is still talking so question text appears on screen sooner.
-    pub fn peek_progress_chunk(&self, min_ms: u32) -> Option<AudioChunk> {
-        self.peek_internal(min_ms, true)
+    pub fn peek_progress_chunk(
+        &self,
+        min_ms: u32,
+        min_duration_ms: Option<u32>,
+    ) -> Option<AudioChunk> {
+        self.peek_internal(min_ms, true, min_duration_ms)
     }
 
-    fn peek_internal(&self, min_ms: u32, allow_without_silence: bool) -> Option<AudioChunk> {
+    fn peek_internal(
+        &self,
+        min_ms: u32,
+        allow_without_silence: bool,
+        min_duration_ms: Option<u32>,
+    ) -> Option<AudioChunk> {
         let format = self.format.lock().ok().and_then(|slot| *slot)?;
         if format.block_align == 0 || format.sample_rate == 0 {
             return None;
@@ -390,17 +416,13 @@ impl AudioEngine {
             return None;
         }
 
-        let chunk_bytes = {
+        let mut chunk_bytes = {
             let pcm = self.pcm.lock().ok()?;
             let found = find_utterance(&pcm, &format, frame_bytes)?;
             let pre_roll = bytes_for_ms(&format, PRE_ROLL_MS);
             let take_start = align_bytes(found.speech_at.saturating_sub(pre_roll), format.block_align);
             let speech_ms = pcm_duration_ms(found.last_speech_end.saturating_sub(take_start), &format);
-            let min_speech = if allow_without_silence {
-                min_ms.max(700)
-            } else {
-                min_ms.max(280)
-            };
+            let min_speech = min_ms.max(280);
             if speech_ms < min_speech {
                 return None;
             }
@@ -418,8 +440,33 @@ impl AudioEngine {
             if take_end <= take_start {
                 return None;
             }
+
+            // Duration of the clip we would return (progress peeks keep only the
+            // last PROGRESS_PEEK_MAX_MS). Same math as encode_chunk's duration.
+            let mut clip_bytes = take_end - take_start;
+            if allow_without_silence {
+                clip_bytes = clip_bytes.min(bytes_for_ms(&format, PROGRESS_PEEK_MAX_MS));
+            }
+            let clip_ms = pcm_duration_ms(clip_bytes, &format);
+            if let Some(min_duration) = min_duration_ms {
+                if clip_ms <= min_duration {
+                    return Some(AudioChunk {
+                        audio_base64: String::new(),
+                        duration_ms: clip_ms,
+                        sample_rate: format.sample_rate,
+                    });
+                }
+            }
             pcm[take_start..take_end].to_vec()
         };
+
+        if allow_without_silence {
+            let max_bytes = bytes_for_ms(&format, PROGRESS_PEEK_MAX_MS);
+            if chunk_bytes.len() > max_bytes {
+                let start = chunk_bytes.len() - max_bytes;
+                chunk_bytes = chunk_bytes.split_off(start);
+            }
+        }
 
         encode_chunk(chunk_bytes, &format)
     }

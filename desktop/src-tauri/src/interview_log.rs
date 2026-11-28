@@ -42,7 +42,6 @@ pub struct AppendInterviewEntryInput {
     pub session_id: String,
     pub started_at: String,
     pub mode: String,
-    pub company_pack: String,
     pub entry_id: String,
     pub time: String,
     pub question: String,
@@ -129,7 +128,7 @@ pub fn append_entry(app: &AppHandle, date: &str, input: AppendInterviewEntryInpu
             session_id: input.session_id.clone(),
             started_at: input.started_at.clone(),
             mode: input.mode.clone(),
-            company_pack: input.company_pack.clone(),
+            company_pack: String::new(),
             entries: Vec::new(),
         });
         day.sessions.last_mut().unwrap()
@@ -137,9 +136,6 @@ pub fn append_entry(app: &AppHandle, date: &str, input: AppendInterviewEntryInpu
 
     if !input.mode.is_empty() {
         session.mode = input.mode.clone();
-    }
-    if !input.company_pack.is_empty() {
-        session.company_pack = input.company_pack.clone();
     }
 
     let key = normalize_question_key(&input.question);

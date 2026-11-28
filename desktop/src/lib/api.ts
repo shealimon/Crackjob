@@ -52,15 +52,27 @@ function apiBase(prefs: Prefs): string {
   return prefs.apiUrl.replace(/\/$/, "");
 }
 
-export async function desktopEmailLogin(prefs: Prefs, email: string, password: string) {
+export async function desktopEmailLogin(
+  prefs: Prefs,
+  email: string,
+  password: string,
+  ipAddress?: string | null,
+) {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const trimmedIp = ipAddress?.trim();
+  if (trimmedIp) {
+    headers["X-Desktop-Ip"] = trimmedIp;
+  }
+
   const res = await fetch(`${apiBase(prefs)}/api/auth/desktop-login`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       email,
       password,
       deviceId: prefs.deviceId,
       platform: "Windows",
+      ...(trimmedIp ? { ipAddress: trimmedIp } : {}),
     }),
   });
   const body = await parseJson<{
@@ -184,7 +196,6 @@ export type AnalyzeStreamInput = {
   mode: InterviewModeId;
   questionText?: string;
   imageBase64?: string;
-  companyPack?: string;
   extraContext?: string;
   conversationContext?: string;
   documentContext?: string;
@@ -209,27 +220,38 @@ export async function analyzeQuestionStream(
     headers.Authorization = `Bearer ${prefs.token}`;
   }
 
-  const res = await fetch(`${apiBase(prefs)}/api/ai/analyze/stream`, {
-    method: "POST",
-    headers,
-    signal,
-    body: JSON.stringify({
-      mode: input.mode,
-      questionText: input.questionText,
-      imageBase64: input.imageBase64,
-      mimeType: input.imageBase64 ? "image/jpeg" : undefined,
-      companyPack: input.companyPack || undefined,
-      outputLanguage: prefs.outputLanguage,
-      codeLanguage: prefs.codeLanguage,
-      extraContext: input.extraContext || undefined,
-      conversationContext: input.conversationContext || undefined,
-      documentContext: input.documentContext || undefined,
-      documentName: input.documentName || undefined,
-      source: input.source || undefined,
-      taskContext: input.taskContext || undefined,
-      interactiveHandsOn: input.interactiveHandsOn || undefined,
-    }),
+  const body = JSON.stringify({
+    mode: "auto",
+    questionText: input.questionText,
+    imageBase64: input.imageBase64,
+    mimeType: input.imageBase64 ? "image/jpeg" : undefined,
+    outputLanguage: prefs.outputLanguage,
+    codeLanguage: prefs.codeLanguage,
+    databaseLanguage: prefs.databaseLanguage,
+    companyType: prefs.companyType,
+    extraContext: input.extraContext || undefined,
+    conversationContext: input.conversationContext || undefined,
+    documentContext: input.documentContext || undefined,
+    documentName: input.documentName || undefined,
+    source: input.source || undefined,
+    taskContext: input.taskContext || undefined,
+    interactiveHandsOn: input.interactiveHandsOn || undefined,
   });
+
+  const postAnalyze = () =>
+    fetch(`${apiBase(prefs)}/api/ai/analyze/stream`, {
+      method: "POST",
+      headers,
+      signal,
+      body,
+    });
+
+  let res = await postAnalyze();
+  // Next 16 Turbopack dev occasionally 404s the first POST until the route bundle is ready.
+  if (res.status === 404 && import.meta.env.DEV) {
+    await new Promise((r) => setTimeout(r, 450));
+    res = await postAnalyze();
+  }
 
   if (!res.ok) {
     const routeHint = devApiRouteMissingMessage(res.status, "Analyze");
@@ -332,11 +354,24 @@ export type StreamAnalyzeEvent =
     }
   | { type: "error"; error: string; status?: number; jobId?: string };
 
+/**
+ * Fire-and-forget: tells the server an interview is starting so the first
+ * question skips cold DB lookups and cold speech-to-text sockets. Never throws.
+ */
+export function warmServer(prefs: Prefs): void {
+  if (!prefs.token) return;
+  void fetch(`${apiBase(prefs)}/api/ai/warm`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${prefs.token}` },
+  }).catch(() => undefined);
+}
+
 export async function transcribeAudio(
   prefs: Prefs,
   audioBase64: string,
   language?: string,
   onPartial?: (text: string) => void,
+  options?: { previewTail?: boolean; signal?: AbortSignal; kind?: "peek" | "take" },
 ): Promise<{ text: string; durationSec: number }> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -349,10 +384,13 @@ export async function transcribeAudio(
   const res = await fetch(`${apiBase(prefs)}/api/ai/transcribe`, {
     method: "POST",
     headers,
+    signal: options?.signal,
     body: JSON.stringify({
       audioBase64,
       language: language || prefs.meetingAudioLanguage || "english",
       stream: Boolean(onPartial),
+      previewTail: Boolean(options?.previewTail),
+      kind: options?.kind,
     }),
   });
 

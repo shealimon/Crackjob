@@ -1,0 +1,21 @@
+{
+  "lunaModel": "gpt-6-luna",
+  "haikuModel": "claude-haiku-5-5",
+  "judgeModel": "gpt-6.2-sol",
+  "coreScored": 20,
+  "lunaAvg": 88.6,
+  "haikuAvg": 86.2,
+  "lunaFabrications": 0,
+  "haikuFabrications": 0,
+  "lunaWins": 12,
+  "haikuWins": 7,
+  "lunaLatencyMs": 1681,
+  "haikuLatencyMs": 2107.4,
+  "lunaTokens": 3437.8,
+  "haikuTokens": 5485.8,
+  "lunaWords": 123.8,
+  "haikuWords": 185.4,
+  "lunaCostUsd": null,
+  "haikuCostUsd": null,
+  "pricingConfigured": false
+}

@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { sha256 } from "@/lib/hash";
 import { prisma } from "@/lib/prisma";
+import { istWallClockDate } from "@/lib/ist-now";
 import { ensureUserBundle } from "@/lib/user-bundle";
 
 export type AuthedUser = {
@@ -32,8 +33,10 @@ async function ensureDevUserId() {
           create: {
             plan: "year",
             status: "active",
-            startsAt: new Date(),
-            endsAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+            startsAt: istWallClockDate(),
+            endsAt: new Date(
+              istWallClockDate().getTime() + 365 * 24 * 60 * 60 * 1000,
+            ),
           },
         },
       },
@@ -44,6 +47,18 @@ async function ensureDevUserId() {
   }
   return user.id;
 }
+
+/**
+ * Desktop Bearer sessions are looked up on every STT peek (several per
+ * question) — cache the token→user mapping briefly so transcription and
+ * analyze TTFT are not gated on a DB round-trip each time. A revoked
+ * session stops working within the TTL.
+ */
+const DESKTOP_SESSION_CACHE_TTL_MS = 300_000;
+const desktopSessionCache = new Map<
+  string,
+  { userId: string; sessionId: string; at: number }
+>();
 
 export async function requireUser(
   request: Request,
@@ -58,12 +73,25 @@ export async function requireUser(
     if (!token) {
       return { error: "Missing desktop session token", status: 401 };
     }
+    const tokenHash = sha256(token);
+    const cached = desktopSessionCache.get(tokenHash);
+    if (cached && Date.now() - cached.at < DESKTOP_SESSION_CACHE_TTL_MS) {
+      return { userId: cached.userId, source: "desktop", sessionId: cached.sessionId };
+    }
+    const tDb = Date.now();
     const session = await prisma.desktopSession.findUnique({
-      where: { tokenHash: sha256(token) },
+      where: { tokenHash },
     });
+    console.info(`[auth] desktop session cache miss → DB lookup ${Date.now() - tDb}ms`);
     if (!session || session.revokedAt) {
+      desktopSessionCache.delete(tokenHash);
       return { error: "Desktop session is invalid or revoked", status: 401 };
     }
+    desktopSessionCache.set(tokenHash, {
+      userId: session.userId,
+      sessionId: session.id,
+      at: Date.now(),
+    });
     return { userId: session.userId, source: "desktop", sessionId: session.id };
   }
 

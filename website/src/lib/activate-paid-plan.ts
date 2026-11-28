@@ -4,6 +4,7 @@ import {
   endsAtAfterPurchase,
   type PaidCheckoutPlan,
 } from "@/lib/razorpay-plans";
+import { istWallClockDate } from "@/lib/ist-now";
 import { ensureUserBundle } from "@/lib/user-bundle";
 
 export type ActivatePaidPlanInput = {
@@ -52,7 +53,7 @@ export async function activatePaidPlan(input: ActivatePaidPlanInput) {
     throw new Error("Order plan mismatch");
   }
 
-  const now = new Date();
+  const now = istWallClockDate();
   const current = await prisma.subscription.findUnique({
     where: { userId: input.userId },
   });

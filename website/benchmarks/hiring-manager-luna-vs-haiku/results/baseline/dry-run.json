@@ -1,0 +1,177 @@
+{
+  "core": [
+    {
+      "id": "HM-01",
+      "question": "How do you work out what a product is for, who it serves, and which business objective your work is supposed to move, before you start?",
+      "productionRound": "hiring_manager",
+      "effectiveRound": "hiring_manager",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "hm-product-judgment",
+      "words": "140-280",
+      "hasHiringManagerBlock": true,
+      "hasProfile": true,
+      "hasGrounding": true,
+      "promptSha256": "8eabda5ad42c"
+    },
+    {
+      "id": "HM-02",
+      "question": "How do you connect work you personally finish to a product outcome and a business reason, without claiming a result you cannot show?",
+      "productionRound": "hiring_manager",
+      "effectiveRound": "hiring_manager",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "hm-product-judgment",
+      "words": "140-280",
+      "hasHiringManagerBlock": true,
+      "hasProfile": true,
+      "hasGrounding": true,
+      "promptSha256": "67fe32df497f"
+    },
+    {
+      "id": "HM-03",
+      "question": "When a product result is yours to carry, how do you decide what you will personally own until that result is visible to users?",
+      "productionRound": "hiring_manager",
+      "effectiveRound": "hiring_manager",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "hm-product-judgment",
+      "words": "140-280",
+      "hasHiringManagerBlock": true,
+      "hasProfile": true,
+      "hasGrounding": true,
+      "promptSha256": "f27bd04a6243"
+    },
+    {
+      "id": "HM-04",
+      "question": "When a product goal is agreed but nobody has ranked the user needs inside it, how do you decide what you will do first?",
+      "productionRound": "hiring_manager",
+      "effectiveRound": "hiring_manager",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "hm-product-judgment",
+      "words": "140-280",
+      "hasHiringManagerBlock": true,
+      "hasProfile": true,
+      "hasGrounding": true,
+      "promptSha256": "f70991781067"
+    },
+    {
+      "id": "HM-05",
+      "question": "How do you choose between a requirement that protects a workflow users already depend on and a requirement that opens a new business opportunity, when you can finish only one?",
+      "productionRound": "hiring_manager",
+      "effectiveRound": "hiring_manager",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "hm-product-judgment",
+      "words": "140-280",
+      "hasHiringManagerBlock": true,
+      "hasProfile": true,
+      "hasGrounding": true,
+      "promptSha256": "59d948a98051"
+    },
+    {
+      "id": "HM-06",
+      "question": "How do you handle a product trade-off when the simpler experience for users would miss a business goal you were asked to hit?",
+      "productionRound": "hiring_manager",
+      "effectiveRound": "hiring_manager",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "hm-prioritization",
+      "words": "140-280",
+      "hasHiringManagerBlock": true,
+      "hasProfile": true,
+      "hasGrounding": true,
+      "promptSha256": "6c68727843bd"
+    },
+    {
+      "id": "HM-07",
+      "question": "How do you align product, business, and delivery interests when each one wants a different outcome from the same release and you do not run the team?",
+      "productionRound": "hiring_manager",
+      "effectiveRound": "hiring_manager",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "hm-product-judgment",
+      "words": "140-280",
+      "hasHiringManagerBlock": true,
+      "hasProfile": true,
+      "hasGrounding": true,
+      "promptSha256": "b90a29d44998"
+    },
+    {
+      "id": "HM-08",
+      "question": "How do you change what you will build next when customer feedback reaches you through someone else, and you did not hear it yourself?",
+      "productionRound": "hiring_manager",
+      "effectiveRound": "hiring_manager",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "hm-product-judgment",
+      "words": "140-280",
+      "hasHiringManagerBlock": true,
+      "hasProfile": true,
+      "hasGrounding": true,
+      "promptSha256": "4e9327728cb2"
+    },
+    {
+      "id": "HM-09",
+      "question": "When the product goal, the delivery expectation, and the people available cannot all be met, which one do you protect and how do you decide?",
+      "productionRound": "hiring_manager",
+      "effectiveRound": "hiring_manager",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "hm-product-judgment",
+      "words": "140-280",
+      "hasHiringManagerBlock": true,
+      "hasProfile": true,
+      "hasGrounding": true,
+      "promptSha256": "f4ea04f8dce1"
+    },
+    {
+      "id": "HM-10",
+      "question": "After a product result misses what users needed, how do you account for your part and what do you change in how you choose the next piece of work?",
+      "productionRound": "hiring_manager",
+      "effectiveRound": "hiring_manager",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "hm-product-judgment",
+      "words": "140-280",
+      "hasHiringManagerBlock": true,
+      "hasProfile": true,
+      "hasGrounding": true,
+      "promptSha256": "75a05a3a8efe"
+    }
+  ],
+  "experience": {
+    "years": 8,
+    "band": "senior",
+    "source": "resume_explicit"
+  },
+  "adapt": [
+    {
+      "id": "early",
+      "resolved": {
+        "years": 2,
+        "band": "early",
+        "source": "resume_explicit"
+      },
+      "expectedBand": "early"
+    },
+    {
+      "id": "mid",
+      "resolved": {
+        "years": 5,
+        "band": "mid",
+        "source": "resume_explicit"
+      },
+      "expectedBand": "mid"
+    },
+    {
+      "id": "senior",
+      "resolved": {
+        "years": 8,
+        "band": "senior",
+        "source": "resume_explicit"
+      },
+      "expectedBand": "senior"
+    },
+    {
+      "id": "manager",
+      "resolved": {
+        "years": 14,
+        "band": "staff",
+        "source": "resume_explicit"
+      },
+      "expectedBand": "staff"
+    }
+  ]
+}

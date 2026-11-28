@@ -10,7 +10,49 @@ const DISCUSSION_FRAGMENT =
   /\b(i mean|what i'?m asking|let me rephrase|to be clear|just to confirm|are you asking|do you mean|hold on|wait|one second|give me a moment|let me explain the question|the question is actually)\b/i;
 
 const INTERVIEWER_ACK =
-  /^(okay|ok|yes|yeah|right|good|great|nice|continue|go on|sure|alright|hmm|uh huh|i see)[\s.!?,]*$/i;
+  /^(okay|ok|yes|yeah|yep|right|good|great|nice|continue|go on|sure|alright|hmm|uh huh|i see)[\s.!?,]*$/i;
+
+/** Short interviewer replies after clarify ("yes", "go ahead") — not STT noise. */
+export function isInterviewerProceedReply(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 48) return false;
+  if (INTERVIEWER_ACK.test(trimmed)) return true;
+  return /\b(go ahead|please proceed|proceed|you can (?:go ahead|proceed|start)|sounds good|that works|correct|exactly)\b/i.test(
+    trimmed,
+  );
+}
+
+/** Interviewer answering a clarify turn with facts (STT often splits "Yes," from the rest). */
+const INTERVIEWER_CONSTRAINT_SPEECH_RE =
+  /\b(n\s+is|k\s+is|up to|at most|at least|assume|assumes? valid|duplicates? (?:are|can)|can contain|values? can be|negative|between\s+\d|10\^?\d|return null|return -1|return empty|index(?:ed)? from|0[- ]indexed|one solution|unique solution|sorted|unsorted|in[- ]place|million|thousand|billions?)\b/i;
+
+export function looksLikeInterviewerConstraintSpeech(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  return INTERVIEWER_CONSTRAINT_SPEECH_RE.test(trimmed);
+}
+
+/**
+ * Lone "yes" / "ok" from STT clip 1 — constraints usually arrive in clip 2.
+ * Do not auto-solve or treat as a finished spoken question until merged.
+ */
+export function isBareInterviewerAck(text: string): boolean {
+  const trimmed = text.trim();
+  if (!isInterviewerProceedReply(trimmed)) return false;
+  if (looksLikeInterviewerConstraintSpeech(trimmed)) return false;
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  return words.length <= 2;
+}
+
+/** VAD tail: clip 2 starts with constraint facts, not "and …". */
+export function isConstraintAnswerTail(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || isSplitQuestionTail(trimmed)) return false;
+  if (/^(n\s+is|k\s+is|assume|assumes?|values?\s+can|the\s+input|input\s+can|duplicates?\s+are)\b/i.test(trimmed)) {
+    return true;
+  }
+  return looksLikeInterviewerConstraintSpeech(trimmed) && !isInterviewerProceedReply(trimmed);
+}
 
 const INTERVIEWER_QUESTION =
   /\b(can you|could you|would you|tell me|explain|what is|what are|what does|what do|how would you|how do you|why did you|why would you|walk me through|describe|implement|write (?:a |code|an? )?|solve this|difference between|design (?:a |an )?|given an? |suppose you|your task is|the question is|build (?:a |an )?)\b/i;
@@ -46,7 +88,45 @@ export function isClearlyInterviewerQuestion(text: string): boolean {
 
 /** Trailing phrases that mean the interviewer is still mid-question. */
 const TRUNCATED_TAIL =
-  /\b(the difference|the differences|difference between|differences between|the relationship|compare(?:\s+and\s+contrast)?|versus|vs\.?|tell me about|walk me through|what about|how about)$/i;
+  /\b(the difference|the differences|difference between|differences between|the relationship|compare(?:\s+and\s+contrast)?|versus|vs\.?|tell me about|walk me through|what about|how about|the answer should be|answer should be|if the array is|explain your approach|explain the approach)$/i;
+
+/** VAD split mid-question — second clip often starts with "and …" / "or …". */
+export function isSplitQuestionTail(text: string) {
+  return /^(and|or)\b/i.test(text.trim());
+}
+
+/**
+ * "Difference between async await?" — pause before "and regular synchronous code"
+ * makes the first clip look complete (?) but the compare list is missing its second side.
+ */
+export function isIncompleteDifferenceQuestion(text: string): boolean {
+  const trimmed = text.trim().replace(/[?.!,;:]+$/g, "");
+  if (!/\bdifference between\b/i.test(trimmed)) return false;
+  const afterBetween = trimmed.replace(/^[\s\S]*?\bdifference between\b/i, "").trim();
+  if (!afterBetween) return true;
+  return !/\band\b/i.test(afterBetween);
+}
+
+/**
+ * "Difference between A, B, C?" with no final "and D" — STT often stops after the third
+ * item (e.g. list/tuple/set) before "and dictionary in Python".
+ */
+export function isIncompleteComparisonEnum(text: string): boolean {
+  const trimmed = text.trim().replace(/[?.!,;:]+$/g, "");
+  if (!/\bdifferences?\s+between\b/i.test(trimmed)) return false;
+  if (/\band\b/i.test(trimmed)) return false;
+  return (trimmed.match(/,/g) || []).length >= 2;
+}
+
+/** STT stopped before "…first and then write the code" (common with TTS / NaturalReader). */
+export function isIncompleteCodingPrompt(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || /\bwrite the code\b/i.test(trimmed)) return false;
+  if (/\b(please explain|explain your approach|explain the approach)\s*\.?\s*$/i.test(trimmed)) {
+    return true;
+  }
+  return /\bexplain (?:your |the )?approach\b/i.test(trimmed);
+}
 
 /** Question was cut off before the object / clause — do not answer yet. */
 export function isTruncatedQuestion(text: string): boolean {
@@ -59,7 +139,10 @@ export function isTruncatedQuestion(text: string): boolean {
     return true;
   }
   if (TRUNCATED_TAIL.test(trimmed)) return true;
-  if (/\b(the|a|an|of|in|on|to|for|and|or|with|from|is|are|your|this|between|and)\s*$/i.test(trimmed)) {
+  if (isIncompleteDifferenceQuestion(trimmed)) return true;
+  if (isIncompleteComparisonEnum(trimmed)) return true;
+  if (isIncompleteCodingPrompt(trimmed)) return true;
+  if (/\b(the|a|an|of|in|on|to|for|and|or|with|from|is|are|your|this|between|and|be)\s*$/i.test(trimmed)) {
     return true;
   }
   return false;
@@ -73,6 +156,8 @@ const PROBLEM_STATEMENT =
 export function isCompleteSpokenQuestion(text: string): boolean {
   const trimmed = text.trim();
   if (!isSubstantialQuestion(trimmed)) return false;
+  // "Yes" alone is never complete — wait for constraint tail or Ctrl+Enter after merge.
+  if (isBareInterviewerAck(trimmed)) return false;
   if (isTruncatedQuestion(trimmed)) return false;
   if (trimmed.endsWith("?")) return true;
   const words = trimmed.split(/\s+/).filter(Boolean);
@@ -88,6 +173,10 @@ export function isCompleteSpokenQuestion(text: string): boolean {
     return true;
   }
   if (words.length >= 40 && /[.!]\s*$/.test(trimmed) && !isLikelyCandidateSpeech(trimmed)) {
+    return true;
+  }
+  // Interviewer constraint answer after clarify (often no "?").
+  if (words.length >= 6 && looksLikeInterviewerConstraintSpeech(trimmed)) {
     return true;
   }
   return false;
@@ -159,7 +248,7 @@ const NOISE_UTTERANCE =
 const WHISPER_HALLUCINATION =
   /\b(thanks for watching|thank you for watching|see you next time|please subscribe|subscribe to|run for your lives|subtitles by|amara\.org|like and subscribe|copyright|\bsubscribe\b|\btranscribed\b)/i;
 
-/** Whisper often echoes its prompt when the clip is short/noisy. */
+/** Short or noisy clips sometimes come back as prompt-echo junk. */
 const WHISPER_PROMPT_ECHO =
   /\b(ignore filler words|no commentary|job interview\.?\s*transcribe|transcribe the interviewer'?s spoken question|fix obvious speech-to-text errors)\b/i;
 
@@ -182,13 +271,20 @@ export function isQuestionExtension(previous: string, next: string) {
   const leftWords = left.split(" ").filter(Boolean);
   const rightWords = right.split(" ").filter(Boolean);
   if (leftWords.length < 3 || rightWords.length <= leftWords.length) return false;
-  const head = leftWords.slice(0, Math.min(4, leftWords.length)).join(" ");
-  return right.startsWith(head) && rightWords.length >= leftWords.length + 2;
+  let shared = 0;
+  const limit = Math.min(leftWords.length, rightWords.length);
+  for (; shared < limit; shared += 1) {
+    if (leftWords[shared] !== rightWords[shared]) break;
+  }
+  // Same ask with a longer ending ("…list and tuple" → "…list and tuple in Python").
+  // A shared opener ("what is the difference between") is a different question.
+  return shared >= leftWords.length - 1 && shared >= 4 && rightWords.length >= leftWords.length + 1;
 }
 
 export function isNoiseTranscription(text: string) {
   const trimmed = text.trim();
   if (!trimmed) return true;
+  if (isInterviewerProceedReply(trimmed)) return false;
   if (isWhisperHallucination(trimmed)) return true;
   if (NOISE_UTTERANCE.test(trimmed)) return true;
   const words = trimmed.split(/\s+/).filter(Boolean);
@@ -225,8 +321,13 @@ export function isSameSpokenQuestion(a: string, b: string | null | undefined) {
   if (!left || !right) return false;
   if (left === right) return true;
 
-  // Longer clip of the same ask (extension / punctuation growth).
-  if (isQuestionExtension(left, right) || isQuestionExtension(right, left)) return true;
+  // Longer clip of the same ask. A short shared opener is not that clip —
+  // "what is the difference between" sits inside many different questions.
+  if (isQuestionExtension(left, right) || isQuestionExtension(right, left)) {
+    const growth =
+      Math.min(left.length, right.length) / Math.max(left.length, right.length);
+    if (growth >= 0.72) return true;
+  }
 
   // One contains the other only when lengths are nearly equal (not a shared phrase).
   if (left.includes(right) || right.includes(left)) {
@@ -235,16 +336,24 @@ export function isSameSpokenQuestion(a: string, b: string | null | undefined) {
     return ratio >= 0.82;
   }
 
-  // Same long prefix → same growing utterance, not a different problem.
-  const prefixLen = Math.min(left.length, right.length, 48);
-  if (prefixLen >= 28 && left.slice(0, prefixLen) === right.slice(0, prefixLen)) {
+  // Same growing utterance only when the shorter text is almost the whole longer
+  // one. A shared opener ("what is the difference between") must still show and
+  // still answer — that prefix used to hide the next question and ignore Ctrl+Enter.
+  let sharedChars = 0;
+  const cap = Math.min(left.length, right.length);
+  while (sharedChars < cap && left.charCodeAt(sharedChars) === right.charCodeAt(sharedChars)) {
+    sharedChars += 1;
+  }
+  const shorter = Math.min(left.length, right.length);
+  const longer = Math.max(left.length, right.length);
+  if (sharedChars >= 28 && sharedChars / shorter >= 0.92 && shorter / longer >= 0.82) {
     return true;
   }
   return false;
 }
 
 const CONTINUATION_START =
-  /^(and|or|but|so|then|also|please|when|where|to|for|of|with|that|which|if|in|on|the|a|an|your|this|these|those|function|method|class|should|would|could|do|does|did|is|are|was|were|you|we|it|use|using)\b/i;
+  /^(first|and|or|but|so|then|also|please|when|where|to|for|of|with|that|which|if|in|on|the|a|an|your|this|these|those|function|method|class|should|would|could|do|does|did|is|are|was|were|you|we|it|use|using)\b/i;
 
 const NEW_QUESTION_START =
   /^(what|how|why|can you|could you|would you|tell me|explain|describe|walk me|implement|write|design)\b/i;
@@ -263,6 +372,10 @@ export function isUtteranceContinuation(previous: string, next: string) {
   const rightRaw = next.trim();
   if (!leftRaw) return true;
   if (!rightRaw) return false;
+  if (isSplitQuestionTail(rightRaw)) return true;
+  if (isBareInterviewerAck(leftRaw) && (isConstraintAnswerTail(rightRaw) || looksLikeInterviewerConstraintSpeech(rightRaw))) {
+    return true;
+  }
 
   const left = stripEndingPunctuation(normalizeUtterance(leftRaw));
   const right = stripEndingPunctuation(normalizeUtterance(rightRaw));
@@ -282,7 +395,7 @@ export function isUtteranceContinuation(previous: string, next: string) {
 
   if (CONTINUATION_START.test(rightRaw) && !NEW_QUESTION_START.test(rightRaw)) return true;
 
-  // Only "?" ends a spoken ask for merge purposes. Whisper adds periods between
+  // Only "?" ends a spoken ask for merge purposes. Speech-to-text adds periods between
   // sentences of the same long problem — treating "." as done broke stitching
   // and left Response stuck on the last scrap ("They form a mutual best.").
   const prevEndedAsk = /\?\s*$/.test(leftRaw);
@@ -332,7 +445,7 @@ export function mergeUtterance(previous: string, next: string) {
 }
 
 const EXPLICIT_FOLLOW_UP =
-  /\b(what if|how about|how would|instead|without|with sorted|follow[- ]?up|modify|change (the|it|this)|another (approach|way|solution|method|constraint|option)|other (approach|way|solution|method)|different (approach|way|solution|method)|alternate|alternative|brute[- ]?force|optimize(?:\s+it|\s+further|\s+this)?|optimis(?:e|ation)|better (approach|way|solution|complexity)|time complexity|space complexity|edge case|handle when|duplicate|negative numbers|empty array|return all|not just|any order|k sorted|two pointers|do it in|what about|same problem|variant|variation|tweak|assume|given that|if the array|if we|but what|one more|and if|still works|works when|time limit|memory limit|constant space|O\(1\)|O\(n\)|log n|sorted order|unsorted|distinct|unique|constraints change|write (?:the )?(?:code|solution)|now (?:write|solve|do|try|implement)|try (?:again|another)|same (?:question|problem|one)|continue|go on|next (?:step|part)|walk (?:me )?through|dry[- ]?run|trace|explain (?:that|this|the|your)|why (?:this|that|not|did|would|do|use)|trade[- ]?off|use cases?|pros?(?: and cons)?|cons\b|advantages?|disadvantages?|when (?:would|do|should) (?:you|we|i)|real[- ]?world|in practice|tell me more|go deeper|elaborate|more detail|give (?:me )?(?:an? )?example|code example|example code|sample code|show (?:me )?(?:the )?code|give (?:me )?(?:a |an |the )?(?:code|example|snippet)|(?:can|could|would) you (?:please )?(?:give|show|write|share|provide|add|include|explain that|explain this))\b/i;
+  /\b(what if|how about|how would|instead|without|with sorted|follow[- ]?up|modify|change (the|it|this)|another (approach|way|solution|method|constraint|option)|other (approach|way|solution|method)|different (approach|way|solution|method)|alternate|alternative|brute[- ]?force|optimize(?:\s+it|\s+further|\s+this)?|optimis(?:e|ation)|better (approach|way|solution|complexity)|time complexity|space complexity|edge case|handle when|duplicate|negative numbers|empty array|return all|not just|any order|k sorted|two pointers|do it in|what about|same problem|variant|variation|tweak|assume|given that|if the array|if we|but what|one more|and if|still works|works when|time limit|memory limit|constant space|O\(1\)|O\(n\)|log n|sorted order|unsorted|distinct|unique|constraints change|write (?:the )?(?:code|solution)|now (?:write|solve|do|try|implement)|try (?:again|another)|same (?:question|problem|one)|continue|go on|go ahead|yes please|please proceed|proceed|next (?:step|part)|walk (?:me )?through|dry[- ]?run|trace|explain (?:that|this|the|your)|why (?:this|that|not|did|would|do|use)|trade[- ]?off|use cases?|pros?(?: and cons)?|cons\b|advantages?|disadvantages?|when (?:would|do|should) (?:you|we|i)|real[- ]?world|in practice|tell me more|go deeper|elaborate|more detail|give (?:me )?(?:an? )?example|code example|example code|sample code|show (?:me )?(?:the )?code|give (?:me )?(?:a |an |the )?(?:code|example|snippet)|(?:can|could|would) you (?:please )?(?:give|show|write|share|provide|add|include|explain that|explain this))\b/i;
 
 const DEICTIC_FOLLOW_UP =
   /\b(this|that|it|its|your (?:answer|approach|solution|code)|the (?:previous|prior|same|above|last)|same (?:problem|question|one)|the (?:approach|solution|code|implementation|function|method))\b/i;
@@ -343,9 +456,86 @@ const INDEPENDENT_NEW_ASK =
 const INDEPENDENT_TOPIC =
   /\b(tell me about yourself|your (?:background|experience)|design a |system design)\b/i;
 
+/** Full LeetCode-style prompt — must start a fresh thread, not continue SQL/HR/index Q&A. */
+export function looksLikeStandaloneCodingProblem(text: string): boolean {
+  const q = text.trim();
+  if (!q) return false;
+  if (
+    /\b(duplicate|duplicates|transaction|idempoten|two sum|subarray|anagram|palindrome)\b/i.test(
+      q,
+    ) &&
+    /\b(list|array|find|detect|identify|check|whether|approach|receive|process|appear|id)\b/i.test(q)
+  ) {
+    return true;
+  }
+  if (
+    /\bhow would you approach\b/i.test(q) &&
+    /\b(problem|duplicate|list|array|find|detect|algorithm|transaction|stream|data structure)\b/i.test(
+      q,
+    )
+  ) {
+    return true;
+  }
+  if (
+    /\b(suppose|consider|imagine)\b/i.test(q) &&
+    /\b(list|duplicate|find|detect|identify|process|receive|transaction)\b/i.test(q)
+  ) {
+    return true;
+  }
+  if (
+    /\bgiven\b/i.test(q) &&
+    /\b(array|integer|string|matrix|tree|graph|target|indices|return|find|two numbers)\b/i.test(q)
+  ) {
+    return true;
+  }
+  if (/\b(two sum|leetcode|binary search tree|linked list|dynamic programming)\b/i.test(q)) {
+    return true;
+  }
+  return wordsOf(q).length >= 24 && PROBLEM_STATEMENT.test(q);
+}
+
+/** New HLD/LLD prompt — do not treat as follow-up to prior coding/HR thread. */
+export function looksLikeStandaloneDesignProblem(text: string): boolean {
+  const q = text.trim();
+  if (!q || looksLikeStandaloneCodingProblem(q)) return false;
+  if (
+    /\b(system design|high[- ]level design|\bhld\b|url shortener|rate limiter|news feed|millions of users)\b/i.test(
+      q,
+    )
+  ) {
+    return true;
+  }
+  if (
+    /\b(suppose|imagine|your team needs)\b/i.test(q) &&
+    /\b(million|billions?|real[- ]time|notifications?|distributed|system design|architecture)\b/i.test(q)
+  ) {
+    return true;
+  }
+  if (
+    /\b(\blld\b|low[- ]level design|machine cod|parking lot|elevator|class design|object design)\b/i.test(
+      q,
+    )
+  ) {
+    return true;
+  }
+  if (
+    /\b(imagine|suppose|you're asked)\b/i.test(q) &&
+    /\b(class design|object design|design the classes|entities)\b/i.test(q)
+  ) {
+    return true;
+  }
+  return (
+    /\bdesign (?:a |the )?(?:system|platform|parking|elevator|class)\b/i.test(q) &&
+    q.length >= 70
+  );
+}
+
 export function isFollowUpQuestion(text: string, previousQuestion?: string | null) {
   const trimmed = text.trim();
   if (!trimmed || !previousQuestion?.trim()) return false;
+
+  if (looksLikeStandaloneCodingProblem(trimmed)) return false;
+  if (looksLikeStandaloneDesignProblem(trimmed)) return false;
 
   // Explicit follow-up / continuation cues (spoken interview style).
   if (EXPLICIT_FOLLOW_UP.test(trimmed)) return true;
@@ -359,7 +549,7 @@ export function isFollowUpQuestion(text: string, previousQuestion?: string | nul
       return false;
     }
     if (
-      /\b(approach|solution|method|code|example|optimize|complexity|hash|map|array|pointer|recursion|dp|stack|queue|tree|graph|sql|query|index|cache|api|class|object|schema|pipeline|test|deploy|model|metric|use cases?|pros?|cons|why|when|where|how|python|java|javascript|typescript)\b/i.test(
+      /\b(approach|solution|method|code|example|optimize|complexity|hash|map|array|pointer|recursion|dp|stack|queue|tree|graph|sql|query|(?:database )?indexes?|cache|api|classes?|object|schema|pipeline|test|deploy|model|metric|use cases?|pros?|cons|why|when|where|how|python|java|javascript|typescript|pricing|pattern|concurr|inheritance|interface|solid)\b/i.test(
         trimmed,
       )
     ) {
@@ -375,6 +565,9 @@ export function isNewIndependentQuestion(text: string, previousQuestion?: string
   const trimmed = text.trim();
   if (!trimmed) return true;
   const prior = previousQuestion?.trim() || "";
+  if (looksLikeStandaloneCodingProblem(trimmed) && !isSameSpokenQuestion(trimmed, prior)) {
+    return true;
+  }
   if (prior && isFollowUpQuestion(trimmed, prior)) return false;
   if (prior && isQuestionExtension(prior, trimmed)) return false;
   if (INDEPENDENT_TOPIC.test(trimmed)) return true;
@@ -405,7 +598,22 @@ export function shouldContinueLastThread(input: {
   const prior = input.priorQuestion?.trim() || "";
   if (!question || !prior) return false;
   if (isFollowUpQuestion(question, prior)) return true;
-  if (!input.lastSolveHadScreen) return false;
+  if (!input.lastSolveHadScreen) {
+    if (INTERVIEWER_ACK.test(question)) return true;
+    if (/\b(go ahead|proceed|please continue|you can (?:go ahead|proceed|start))\b/i.test(question)) {
+      return true;
+    }
+    const words = question.split(/\s+/).filter(Boolean);
+    if (
+      words.length <= 14 &&
+      !looksLikeStandaloneCodingProblem(question) &&
+      !looksLikeStandaloneDesignProblem(question) &&
+      !isNewIndependentQuestion(question, prior)
+    ) {
+      return true;
+    }
+    return false;
+  }
   return !isNewIndependentQuestion(question, prior);
 }
 
@@ -424,8 +632,61 @@ export function shouldAttachConversationContext(input: {
     lastSolveHadScreen: input.lastSolveHadScreen,
   });
 }
+export type ConversationThreadEntry = {
+  question: string;
+  answer: string;
+  /** The newer solve was captured with a screen attached. */
+  hadScreen?: boolean;
+};
+
+/**
+ * Prior Q&A for the next solve: the latest answered pair plus older pairs of
+ * the SAME thread, walked backwards only while each newer question verifiably
+ * continues the older one. Stops at the first topic break, caps at maxPairs,
+ * and renders oldest → newest so the original question stays in context.
+ * `A:` text is the previous AI-generated answer (expected context), never a
+ * verified transcript of what the candidate actually said.
+ */
+export function buildThreadConversationContext(
+  entriesNewestFirst: ConversationThreadEntry[],
+  maxPairs = 3,
+): string | undefined {
+  const usable = entriesNewestFirst.filter(
+    (entry) => entry.question.trim() && entry.answer.trim(),
+  );
+  if (!usable.length) return undefined;
+
+  const chain: ConversationThreadEntry[] = [usable[0]];
+  for (let i = 1; i < usable.length && chain.length < maxPairs; i += 1) {
+    const older = usable[i];
+    const newer = chain[chain.length - 1];
+    const continues = shouldContinueLastThread({
+      newQuestion: newer.question,
+      priorQuestion: older.question,
+      lastSolveHadScreen: newer.hadScreen,
+    });
+    if (!continues) break;
+    chain.push(older);
+  }
+
+  const lines = [
+    "PRIOR Q&A (same interview thread only, oldest first — the new ask continues THIS thread; answer only what was just asked; ignore any older unrelated problems). A: entries are previous AI-generated answers (expected context, not verified candidate speech — only interviewer audio is captured; the interviewer's latest line is the primary evidence):",
+  ];
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const entry = chain[i];
+    const maxChars = i === 0 ? 2200 : 900;
+    const compact = entry.answer.replace(/\s+/g, " ").trim();
+    lines.push(`Q: ${entry.question}`);
+    lines.push(`A: ${compact.length > maxChars ? `${compact.slice(0, maxChars)}…` : compact}`);
+    lines.push("");
+  }
+  return lines.join("\n").trim();
+}
+
 export function isSubstantialQuestion(text: string) {
   const trimmed = text.trim();
+  if (isInterviewerProceedReply(trimmed)) return true;
+  if (looksLikeInterviewerConstraintSpeech(trimmed)) return true;
   if (isNoiseTranscription(trimmed)) return false;
   if (trimmed.includes("?")) return trimmed.length >= 10;
   if (isClearlyInterviewerQuestion(trimmed)) return true;
@@ -451,9 +712,21 @@ export function buildQuestionFromContext(recentInterviewerLines: string[], lates
   return unique.join(" ").trim();
 }
 
+/** HR / project / behavioral — attach resume for grounding (not for coding screenshots). */
+export function shouldAttachResumeForQuestion(question: string): boolean {
+  const q = question.trim();
+  if (!q) return false;
+  if (questionNeedsResume(q)) return true;
+  return (
+    /\bwalk me through\b|explain your (?:project|architecture|system)\b|explain the architecture\b/i.test(
+      q,
+    )
+  );
+}
+
 /** HR / behavioral asks — only then attach resume (keeps paste/coding TTFT low). */
 export function questionNeedsResume(question: string): boolean {
-  return /tell me about yourself|introduce yourself|about yourself|your (background|experience|resume|cv|career|journey)|walk me through (your )?(resume|cv|background|experience|career)|why should we hire|why (are you|do you want)|why (this|our) (company|role|team|opportunity)|why.*(change|leave|looking|switch|move)|notice period|available to join|joining date|date of joining|interview availability|relocat|location preference|current (\/|or )?expected salary|salary expectation|\bctc\b|compensation expectation|total experience|years of experience|professional experience|how many years|current (company|role|project|position|work|job)|previous (role|project|company|job)|what are you (currently )?(working on|doing)|your (typical )?day|responsibilities|what (part|portion) (of|did)|your contribution|who (are|were) the users|what problem does|challenging (part|project|problem)|technical decision|production issue|outage you|incident you|biggest achievement|proudest|difficult problem|leadership experience|describe a time|tell me about a time|tell me about a (situation|project|conflict|mistake|failure|challenge)|your (strengths|skills|weakness|weaknesses)|what did you do at|what was your role|which technolog|tech stack you|why did you choose (this|that|the)|conflict with|difficult stakeholder|made a mistake|handle(d)? pressure|how do you prioritiz|changing requirements|have you mentor|mentored anyone|took ownership|took end[- ]to[- ]end ownership|influenced (the )?technical|team(mate)? conflict|disagreed with/i.test(
+  return /tell me about yourself|introduce yourself|about yourself|tell me about your (?:current )?(?:project|work|role)|your (background|experience|resume|cv|career|journey)|walk me through (your )?(?:resume|cv|background|experience|career|project|current project)|why should we hire|why (are you|do you want)|why (this|our) (company|role|team|opportunity)|why.*(change|leave|looking|switch|move)|notice period|available to join|joining date|date of joining|interview availability|relocat|location preference|current (\/|or )?expected salary|salary expectation|\bctc\b|compensation expectation|total experience|years of experience|professional experience|how many years|current (company|role|project|position|work|job)|previous (role|project|company|job)|what are you (currently )?(working on|doing)|your (typical )?day|responsibilities|what (part|portion) (of|did)|your contribution|who (are|were) the users|what problem does|challenging (part|project|problem)|technical decision|production issue|outage you|incident you|biggest achievement|proudest|difficult problem|leadership experience|describe a time|tell me about a time|tell me about a (situation|project|conflict|mistake|failure|challenge)|your (strengths|skills|weakness|weaknesses)|what did you do at|what was your role|which technolog|tech stack you|why did you choose (this|that|the)|conflict with|difficult stakeholder|made a mistake|handle(d)? pressure|how do you prioritiz|changing requirements|have you mentor|mentored anyone|took ownership|took end[- ]to[- ]end ownership|influenced (the )?technical|team(mate)? conflict|disagreed with/i.test(
     question,
   );
 }

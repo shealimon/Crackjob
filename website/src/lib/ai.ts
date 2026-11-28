@@ -2,7 +2,8 @@ import OpenAI from "openai";
 import type { InterviewModeId } from "@/lib/constants";
 import { prepareVisionImage } from "@/lib/image";
 import {
-  buildCodeLanguageRule,
+  BEHAVIORAL_RESUME_BODY_MAX_CHARS,
+  codeLanguageFenceTag,
   formatResumeContext,
   normalizeExtractedQuestion,
   questionNeedsResume,
@@ -11,18 +12,124 @@ import {
   type SolveResult,
 } from "@/lib/prompts";
 import {
+  getChatClientForModel,
+  getDefaultOpenAiClient,
+  haikuCompletionParams,
+  inferChatProvider,
+  shouldRetryWithBackupModel,
+} from "@/lib/chat-providers";
+import {
+  applyModelPromptModules,
+  compactConversationContext,
+  shouldFallbackToBackup,
+} from "@/lib/interview-prompt-composition";
+import {
+  pickReasoningEffortForTask,
+  pickStreamModelRoute,
+  readCompletionTokenUsage,
+  type ReasoningEffort,
+  type SolveTaskCategory,
+  type StreamModelRoute,
+} from "@/lib/model-router";
+import { logSolvePrompt } from "@/lib/prompt-debug";
+import {
   buildLiveExperienceUserBlock,
+  liveExperienceBandForPrompt,
+  liveExperienceYearsForPrompt,
   type ResolvedLiveExperience,
 } from "@/lib/live-experience";
-import { analyzeResumeExperience } from "@/lib/resume-experience";
+import {
+  buildBehavioralUserMandatoryBlock,
+  buildClientRoundUserMandatoryBlock,
+  buildDsaCodingUserMandatoryBlock,
+  buildHrScreeningUserMandatoryBlock,
+  buildHldThreadContinuityBlock,
+  buildHiringManagerUserMandatoryBlock,
+  buildLeadershipUserMandatoryBlock,
+  buildLldThreadContinuityBlock,
+  buildLldUserMandatoryBlock,
+  buildProjectDeepDiveUserMandatoryBlock,
+  buildSystemDesignUserMandatoryBlock,
+  buildTechnicalScreeningUserMandatoryBlock,
+  resolveSqlDatabaseTurn,
+  resolveBehavioralInterviewTurn,
+  resolveClientRoundTurn,
+  resolveCodingInterviewTurn,
+  resolveHrScreeningTurn,
+  resolveHiringManagerInterviewTurn,
+  resolveLeadershipInterviewTurn,
+  resolveLldInterviewTurn,
+  resolveProjectDeepDiveTurn,
+  resolveSystemDesignInterviewTurn,
+  resolveTechnicalScreeningTurn,
+} from "@/lib/interview-round-strategy";
+import { looksLikeCorrectionOfPriorAnswer } from "@/lib/service-dsa-strategy";
+import { buildSqlDatabaseUserMandatoryBlock, sqlTurnNeedsQueryFence } from "@/lib/sql-database-round";
+import {
+  buildProductDsaLengthBlock,
+  buildProductDsaStrategyBlock,
+  buildServiceDsaAnswerLengthBlock,
+  buildServiceDsaContinueBlock,
+  buildServiceDsaDirectBlock,
+  buildServiceDsaFollowUpBlock,
+  buildServiceDsaScreenBlock,
+  resolveDsaCompanyStrategy,
+  resolveDsaExperienceTier,
+  resolveProductDsaIntent,
+  resolveServiceDsaApproachMode,
+  resolveServiceDsaTurn,
+  SERVICE_DSA_CONTINUE_OUTPUT_CAP,
+  SERVICE_DSA_OUTPUT_CAP,
+} from "@/lib/dsa-company-strategy";
+import {
+  buildAnswerLengthUserBlock,
+  looksLikeMultiPartExplanation,
+  modelOutputTokenBudget,
+} from "@/lib/answer-length";
+import {
+  buildDirectAnswerExampleBlock,
+  resolveDirectAnswerExampleKind,
+  shouldAttachDirectAnswerExample,
+} from "@/lib/direct-answer-example";
+import {
+  buildDatabaseLanguageContextBlock,
+  databaseLanguageFenceTag,
+  looksLikeExplicitDatabaseAsk,
+  shouldApplyDatabaseLanguageContext,
+} from "@/lib/database-language-context";
+import {
+  buildPracticalExampleUserBlock,
+  resolvePracticalExampleMode,
+} from "@/lib/practical-experience";
+import { resolveExtraContext } from "@/lib/resume-context";
+import { analyzeResumeExperience, RESUME_HR_GROUNDING_HINT } from "@/lib/resume-experience";
 import {
   getAnswerImageDetail,
   getAnswerMaxTokens,
   isQualitySolvePath,
+  detectSolveInterviewRound,
   looksLikeDesignQuestion,
-  pickStreamModel,
+  looksLikeLldImplementationAsk,
+  looksLikeLldThreadContinuation,
+  looksLikeCodingProceedSignal,
+  looksLikeCodingThreadFollowUp,
+  looksLikePhasedInterviewFollowUp,
+  shouldGroundAnswerInResume,
+  looksLikeStandaloneCodingProblem,
+  looksLikeStandalonePhasedInterviewProblem,
+  resolveEffectiveSolveInterviewRound,
+  type SolveInterviewRound,
   type SolveSource,
 } from "@/lib/solve-routing";
+import {
+  buildLldValidationReviewMessages,
+  classifyLldQuestionCategory,
+  extractLldDesignContext,
+  formatLldDesignContextBlock,
+  selectLldValidatorModel,
+  shouldRunLldIndependentValidation,
+  validateLldResponse,
+} from "@/lib/lld-engine";
 
 type UserContent =
   | { type: "text"; text: string }
@@ -38,9 +145,16 @@ export type SolveOptions = {
   /** Interview-shared PDF/DOCX/spec text (chat attach) — not profile resume. */
   documentContext?: string;
   documentName?: string;
-  companyPack?: string;
   outputLanguage?: string;
   codeLanguage?: string;
+  /** Settings → Database Language (desktop default: PostgreSQL). */
+  databaseLanguage?: string;
+  /**
+   * Settings → Company Type switch (the only selector). Frames examples on
+   * non-DSA rounds; on coding_dsa it selects the DSA answering strategy
+   * (see dsa-company-strategy.ts). Never changes the detected round.
+   */
+  companyType?: "product" | "service";
   /**
    * Compact Interactive / Hands-on task context (optional).
    * Included in user content when present; system prompt selected via interactiveHandsOn.
@@ -55,6 +169,8 @@ export type SolveOptions = {
   source?: SolveSource;
   /** Interactive Live: server-resolved experience calibration (not sent by client). */
   liveExperience?: ResolvedLiveExperience;
+  /** Server-only: hydrate resume from DB after vision extract when needed. */
+  resumeUserId?: string;
 };
 
 export type StreamSolveEvent =
@@ -67,19 +183,119 @@ export type StreamSolveEvent =
       outputTokens: number;
       demo: boolean;
       model: string;
+      cachedInputTokens?: number;
+      taskCategory?: SolveTaskCategory;
     };
+
+function readMoonshotKimiModelId(): string {
+  return (
+    process.env.MOONSHOT_KIMI_MODEL?.trim() ||
+    process.env.OPENAI_KIMI_MODEL?.trim() ||
+    "kimi-k3.1-pro"
+  );
+}
+
+const DEFAULT_OPENAI_LUNA = "gpt-6-luna";
+const DEFAULT_OPENAI_LUNA_56 = "gpt-5.6-luna";
+const DEFAULT_OPENAI_TERRA = "gpt-6.1-terra";
+const DEFAULT_OPENAI_SOL = "gpt-6.1-sol";
+
+/** GPT-6 Luna — summarize / trivial follow-ups (+ legacy OPENAI_MODEL / NANO aliases). */
+function readOpenAiLunaModelId(): string {
+  return (
+    process.env.OPENAI_LUNA_MODEL?.trim() ||
+    process.env.OPENAI_NANO_MODEL?.trim() ||
+    process.env.OPENAI_MODEL?.trim() ||
+    DEFAULT_OPENAI_LUNA
+  );
+}
+
+/** GPT-5.6 Luna — Service DSA fallback tier. */
+function readOpenAiLuna56ModelId(): string {
+  return process.env.OPENAI_LUNA_56_MODEL?.trim() || DEFAULT_OPENAI_LUNA_56;
+}
+
+/** GPT-6.1 Terra — Service DSA fallback tier. */
+function readOpenAiTerraModelId(): string {
+  return process.env.OPENAI_TERRA_MODEL?.trim() || DEFAULT_OPENAI_TERRA;
+}
+
+const DEFAULT_ANTHROPIC_HAIKU = "claude-haiku-5-5";
+
+/** Claude Haiku — HR/behavioral primary; technical screening backup. */
+function readAnthropicHaikuModelId(): string {
+  return process.env.ANTHROPIC_HAIKU_MODEL?.trim() || DEFAULT_ANTHROPIC_HAIKU;
+}
+
+const DEFAULT_ANTHROPIC_SONNET = "claude-sonnet-5-5";
+
+/** Claude Sonnet — primary when an LLD stage has interacting state or a real deadlock/race. */
+function readAnthropicSonnetModelId(): string {
+  return process.env.ANTHROPIC_SONNET_MODEL?.trim() || DEFAULT_ANTHROPIC_SONNET;
+}
+
+const DEFAULT_LLD_ESCALATION_MODEL = "gpt-6.2-sol";
+
+/** GPT-6.1 Sol — OpenAI backup in round router (+ legacy OPENAI_FAST_MODEL alias). */
+function readOpenAiSolModelId(): string {
+  return (
+    process.env.OPENAI_SOL_MODEL?.trim() ||
+    process.env.OPENAI_FAST_MODEL?.trim() ||
+    DEFAULT_OPENAI_SOL
+  );
+}
+
+function isOpenAiMultimodalModel(model: string): boolean {
+  const m = model.trim().toLowerCase();
+  if (/^(claude|kimi|gemini|moonshot)/i.test(m)) return false;
+  return isGpt5Family(model) || /^gpt-4/i.test(m);
+}
+
+/** Screenshot question extract — GPT-6 Luna by default (OpenAI 4.x → Luna migration). */
+function readOpenAiVisionModelId(): string {
+  const luna = readOpenAiLunaModelId();
+  const override = process.env.OPENAI_VISION_MODEL?.trim();
+  if (!override) return luna;
+  if (!isOpenAiMultimodalModel(override)) {
+    console.warn(
+      `[vision] OPENAI_VISION_MODEL=${override} is not an OpenAI vision model; using ${luna}`,
+    );
+    return luna;
+  }
+  return override;
+}
+
+/** GPT-6 Luna extract — keep reasoning off; do not inherit OPENAI_REASONING_EFFORT. */
+function gpt5VisionExtractParams(model: string) {
+  if (!isGpt5Family(model)) return {};
+  return { reasoning_effort: "none" as const };
+}
 
 export type AiConfig = {
   configured: boolean;
   demoMode: boolean;
+  /** Luna — cheap tasks */
   model: string;
+  lunaModel: string;
+  luna56Model: string;
+  terraModel: string;
+  /** Haiku — HR/behavioral primary; technical screening backup (ANTHROPIC_HAIKU_MODEL) */
+  haikuModel: string;
+  /** Sol — GPT backup (OPENAI_SOL_MODEL) */
+  solModel: string;
+  /** Moonshot Kimi — from MOONSHOT_KIMI_MODEL */
+  kimiModel: string;
+  /** Claude Sonnet — primary when an LLD stage has interacting state or a real deadlock/race */
+  sonnetModel: string;
+  /** gpt-6.2-sol — backup for that hard LLD stage */
+  lldEscalationModel: string;
+  /** @deprecated same as solModel — for older callers */
   fastModel: string;
+  /** @deprecated same as lunaModel — for older callers */
   nanoModel: string;
   visionModel: string;
   baseUrl: string;
 };
-
-let openaiClient: OpenAI | null = null;
 
 export function getAiConfig(): AiConfig {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
@@ -88,32 +304,31 @@ export function getAiConfig(): AiConfig {
     /\/$/,
     "",
   );
+  const lunaModel = readOpenAiLunaModelId();
+  const luna56Model = readOpenAiLuna56ModelId();
+  const terraModel = readOpenAiTerraModelId();
+  const solModel = readOpenAiSolModelId();
   return {
     configured: Boolean(apiKey),
     demoMode,
-    model: process.env.OPENAI_MODEL || "gpt-6-luna",
-    // Voice-only speed path — mini, not nano. Override via OPENAI_FAST_MODEL.
-    fastModel: process.env.OPENAI_FAST_MODEL || "gpt-4.1-mini",
-    nanoModel: process.env.OPENAI_NANO_MODEL || "gpt-4.1-nano",
-    visionModel: process.env.OPENAI_VISION_MODEL || "gpt-4.1-mini",
+    model: lunaModel,
+    lunaModel,
+    luna56Model,
+    terraModel,
+    haikuModel: readAnthropicHaikuModelId(),
+    solModel,
+    kimiModel: readMoonshotKimiModelId(),
+    sonnetModel: readAnthropicSonnetModelId(),
+    lldEscalationModel: DEFAULT_LLD_ESCALATION_MODEL,
+    fastModel: solModel,
+    nanoModel: lunaModel,
+    visionModel: readOpenAiVisionModelId(),
     baseUrl,
   };
 }
 
 function getOpenAiClient(): OpenAI {
-  const config = getAiConfig();
-  if (config.demoMode) {
-    throw new Error("OpenAI API key is not configured");
-  }
-
-  if (!openaiClient) {
-    openaiClient = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY,
-      baseURL: config.baseUrl,
-    });
-  }
-
-  return openaiClient;
+  return getDefaultOpenAiClient();
 }
 
 function useCheapTwoStep() {
@@ -151,24 +366,225 @@ function completionOutputParams(model: string, maxTokens: number) {
 }
 
 /**
- * GPT-5+/6 Luna only accepts the default temperature (1). Sending 0 / 0.2 → 400:
- * "temperature does not support X with this model, only the default (1)".
+ * These models 400 unless sampling temperature is omitted (provider default only):
+ * - GPT-5+/6: only the default (1)
+ * - Claude Sonnet 5.5: `temperature` is deprecated
+ * - Kimi K3.1 Pro: only 1 is allowed
+ * A 400 here matches the backup retry ("…this model") and silently bills Sol.
  */
+export function rejectsCustomTemperature(model: string): boolean {
+  const m = model.trim().toLowerCase();
+  if (isGpt5Family(model)) return true;
+  if (m.includes("claude") || m.includes("sonnet")) return true;
+  if (m.includes("kimi") || m.startsWith("moonshot-")) return true;
+  return false;
+}
+
 function temperatureParams(model: string, temperature: number) {
-  if (isGpt5Family(model)) return {};
+  if (rejectsCustomTemperature(model)) return {};
   return { temperature };
 }
 
-/** Quality / design uses medium effort; voice-only speed path stays low. */
-function gpt5LiveParams(model: string, options?: { design?: boolean; quality?: boolean }) {
+const VALID_REASONING_EFFORTS: ReadonlySet<string> = new Set([
+  "none",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+]);
+
+/** Task-aware reasoning; env OPENAI_REASONING_EFFORT overrides when set. Legacy `minimal` → `none`. */
+function gpt5LiveParams(
+  model: string,
+  options?: {
+    design?: boolean;
+    quality?: boolean;
+    taskCategory?: SolveTaskCategory;
+    reasoningEffort?: ReasoningEffort;
+  },
+) {
   if (!isGpt5Family(model)) return {};
-  const envEffort = process.env.OPENAI_REASONING_EFFORT?.trim().toLowerCase();
-  const fallback = options?.design || options?.quality ? "medium" : "low";
-  const effort = (envEffort || fallback) as "none" | "low" | "medium" | "high";
-  if (effort === "none" || effort === "low" || effort === "medium" || effort === "high") {
-    return { reasoning_effort: effort };
+  const envRaw = process.env.OPENAI_REASONING_EFFORT?.trim().toLowerCase();
+  const taskFallback =
+    options?.reasoningEffort ??
+    (options?.taskCategory
+      ? pickReasoningEffortForTask(options.taskCategory, { design: options?.design })
+      : options?.design || options?.quality
+        ? "medium"
+        : "none");
+  const fallback: ReasoningEffort = taskFallback;
+  const normalizedEnv = envRaw === "minimal" ? "none" : envRaw;
+  let effort: ReasoningEffort =
+    normalizedEnv && VALID_REASONING_EFFORTS.has(normalizedEnv)
+      ? (normalizedEnv as ReasoningEffort)
+      : fallback;
+  // Sol rejects `none` (400: supported values are low/medium/high/xhigh). Short-HR
+  // asks that carry a screenshot are routed to Sol but classified "none" — use
+  // its lowest setting instead of failing the whole answer.
+  if (effort === "none" && /sol/i.test(model)) effort = "low";
+  return { reasoning_effort: effort };
+}
+
+function isKimiModel(model: string) {
+  return /kimi/i.test(model.trim());
+}
+
+/** Kimi K3.1 Pro — thinking-only; maps task effort to low / high / max. */
+function kimiLiveParams(
+  model: string,
+  options?: { taskCategory?: SolveTaskCategory },
+) {
+  if (!isKimiModel(model)) return {};
+  const taskFallback = options?.taskCategory
+    ? pickReasoningEffortForTask(options.taskCategory)
+    : "medium";
+  const map: Record<ReasoningEffort, "low" | "high" | "max"> = {
+    none: "low",
+    low: "low",
+    medium: "high",
+    high: "high",
+    xhigh: "max",
+  };
+  return { reasoning_effort: map[taskFallback] };
+}
+
+function liveModelParams(
+  model: string,
+  options?: {
+    design?: boolean;
+    quality?: boolean;
+    taskCategory?: SolveTaskCategory;
+    reasoningEffort?: ReasoningEffort;
+  },
+) {
+  return {
+    ...gpt5LiveParams(model, options),
+    ...kimiLiveParams(model, options),
+    ...haikuCompletionParams(model),
+  };
+}
+
+function reasoningEffortForRoutedModel(
+  model: string,
+  route: Pick<StreamModelRoute, "taskCategory" | "interviewRound">,
+  design: boolean,
+): ReasoningEffort {
+  const base = pickReasoningEffortForTask(route.taskCategory, { design });
+  if (route.interviewRound === "coding_dsa" && /luna/i.test(model.trim())) return "none";
+  if (route.interviewRound === "lld" && /luna/i.test(model.trim())) return "low";
+  return base;
+}
+
+function solveModelFallbackChain(request: SolveStreamRequest): string[] {
+  const seen = new Set<string>();
+  const chain: string[] = [];
+  for (const raw of [
+    request.primaryModel,
+    request.backupModel,
+    request.tertiaryBackupModel,
+    request.quaternaryBackupModel,
+  ]) {
+    const m = raw?.trim();
+    if (!m || seen.has(m)) continue;
+    seen.add(m);
+    chain.push(m);
   }
-  return { reasoning_effort: fallback as "low" | "medium" };
+  return chain;
+}
+
+function formatProviderError(error: unknown): string {
+  if (error instanceof OpenAI.APIError) {
+    const msg = error.message.replace(/\s+/g, " ").slice(0, 200);
+    return `status=${error.status ?? "?"} ${msg}`;
+  }
+  if (error instanceof Error) return error.message.replace(/\s+/g, " ").slice(0, 200);
+  return "unknown error";
+}
+
+type ChatCompletionStream = Awaited<
+  ReturnType<OpenAI["chat"]["completions"]["create"]>
+>;
+
+async function createChatStreamWithBackup(
+  primaryModel: string,
+  backupModel: string,
+  create: (model: string) => Promise<ChatCompletionStream>,
+): Promise<{ completion: ChatCompletionStream; model: string }> {
+  try {
+    return { completion: await create(primaryModel), model: primaryModel };
+  } catch (error) {
+    if (!shouldRetryWithBackupModel(error, primaryModel, backupModel)) throw error;
+    console.warn(
+      `[solve] primary model failed (${primaryModel}), falling back to ${backupModel}: ${formatProviderError(error)}`,
+    );
+    return { completion: await create(backupModel), model: backupModel };
+  }
+}
+
+async function openSolveChatStream(options: {
+  primaryModel: string;
+  backupModel: string;
+  withPriority: boolean;
+  temperature: number;
+  maxOut: number;
+  design: boolean;
+  quality: boolean;
+  taskCategory: SolveTaskCategory;
+  interviewRound?: SolveInterviewRound;
+  reasoningEffort?: ReasoningEffort;
+  messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[];
+  promptContext?: {
+    question: string;
+    round: SolveInterviewRound;
+    companyType?: "product" | "service";
+    conversationContext?: string;
+  };
+}): Promise<{ completion: ChatCompletionStream; model: string }> {
+  const run = async (model: string, withPriority: boolean) => {
+    const client = getChatClientForModel(model);
+    const messages = options.promptContext
+      ? applyModelPromptModules(options.messages, model, options.promptContext)
+      : options.messages;
+    const maxOut = options.promptContext
+      ? modelOutputTokenBudget(model, options.maxOut, {
+          round: options.promptContext.round,
+          question: options.promptContext.question,
+          conversationContext: options.promptContext.conversationContext,
+          exampleFence: shouldAttachDirectAnswerExample(
+            options.promptContext.round,
+            options.promptContext.question,
+          ),
+        })
+      : options.maxOut;
+    const body = {
+      model,
+      ...(withPriority ? { service_tier: "priority" as const } : {}),
+      ...temperatureParams(model, options.temperature),
+      ...completionOutputParams(model, maxOut),
+      ...liveModelParams(model, {
+        design: options.design,
+        quality: options.quality,
+        taskCategory: options.taskCategory,
+        reasoningEffort: options.reasoningEffort,
+      }),
+      stream: true as const,
+      stream_options: { include_usage: true as const },
+      messages,
+    };
+    try {
+      return await client.chat.completions.create(body);
+    } catch (error) {
+      if (withPriority && isServiceTierRejected(error)) {
+        const { service_tier: _tier, ...withoutTier } = body;
+        return client.chat.completions.create(withoutTier);
+      }
+      throw error;
+    }
+  };
+
+  return createChatStreamWithBackup(options.primaryModel, options.backupModel, (model) =>
+    run(model, options.withPriority && inferChatProvider(model) === "openai"),
+  );
 }
 
 const EXTRACT_QUESTION_SYSTEM = `You read screenshots for a live interview copilot. Extract the ONE question the candidate must answer from the BACKGROUND page.
@@ -183,7 +599,7 @@ Sources (any of these — pick the real ask):
 CRITICAL — do NOT:
 - Return only the first heading, tab title, nav label, difficulty (Easy/Medium/Hard), company name, or "Description" chrome.
 - Invent "What is the X problem?" — restate the actual task instead.
-- Copy Crack overlay / AI Response / Transcripts / prior answers sitting on top of the page.
+- Copy Crack overlay / AI Response / prior answers sitting on top of the page.
 - Answer the question — extract only.
 
 Output format (exactly):
@@ -219,20 +635,126 @@ DOCUMENT RULES:
   );
 }
 
-function liveExperienceYears(options: SolveOptions): number | undefined {
-  const years = options.liveExperience?.years;
-  return typeof years === "number" && Number.isFinite(years) ? years : undefined;
+function liveExperienceYears(options: SolveOptions): number {
+  return liveExperienceYearsForPrompt(options.liveExperience);
 }
 
-function pushPreferredCodeLanguageBlock(parts: string[], options: SolveOptions, screenshot: boolean) {
-  parts.push(buildCodeLanguageRule(options.codeLanguage, { screenshot }));
-}
-
-function pushLiveExperienceBlock(parts: string[], options: SolveOptions) {
-  const block = options.liveExperience
-    ? buildLiveExperienceUserBlock(options.liveExperience)
+function pushPreferredCodeLanguageBlock(
+  parts: string[],
+  options: SolveOptions,
+  screenshot: boolean,
+) {
+  const lang = options.codeLanguage?.trim() || "Python";
+  const question = options.questionText?.trim() || "";
+  const threadContext = effectiveConversationContext(options, question);
+  const round = resolveEffectiveSolveInterviewRound(question, threadContext);
+  const screenshotOnly = Boolean(options.imageBase64) && !question;
+  if (
+    round !== "coding_dsa" &&
+    round !== "lld" &&
+    !screenshotOnly &&
+    !options.interactiveHandsOn &&
+    round !== "technical_screening"
+  ) {
+    return;
+  }
+  const fence = codeLanguageFenceTag(lang);
+  const ignoreSite =
+    screenshot || Boolean(options.imageBase64);
+  const siteUi = ignoreSite
+    ? " Ignore any language dropdown, starter template, or editor syntax on the coding site in the screenshot — they must NOT override Settings."
     : "";
+  const lldScope =
+    round === "lld"
+      ? ` For LLD, use ${lang} for all classes, interfaces/abstractions, enums, business logic, services, exception handling, concurrency primitives, and tests.`
+      : "";
+  // Service DSA answers have no "**Code:**" heading — their code lives under Step 2.
+  // Every other round keeps the original wording.
+  const codeScope =
+    round === "coding_dsa" && resolveDsaCompanyStrategy(options.companyType) === "service"
+      ? "the Step 2 code and every fenced solution this turn"
+      : "runnable **Code:** / fenced solution this turn";
+  parts.push(
+    `SETTINGS → CODE LANGUAGE (mandatory for ${codeScope}): ${lang} only — markdown fence tag \`${fence}\`.${lldScope}${siteUi} Use another language only if the interviewer explicitly names it in this turn's speech or text (not from the screen UI).`,
+  );
+}
+
+/** Settings → Database Language — injected when the turn is database-related (see database-language-context). */
+function pushDatabaseLanguageContextBlock(parts: string[], options: SolveOptions, question: string) {
+  const databaseLanguage = options.databaseLanguage?.trim();
+  if (!databaseLanguage) return;
+  const threadContext = effectiveConversationContext(options, question);
+  if (!shouldApplyDatabaseLanguageContext(question, threadContext)) return;
+  // Service DSA: the Database Language setting is for database questions only. General
+  // DSA wording ("merge … into", "partition", "index") must not pull the engine into the answer.
+  if (
+    resolveDsaCompanyStrategy(options.companyType) === "service" &&
+    resolveEffectiveSolveInterviewRound(question, threadContext) === "coding_dsa" &&
+    !looksLikeExplicitDatabaseAsk(question, threadContext, databaseLanguage)
+  ) {
+    return;
+  }
+  const block = buildDatabaseLanguageContextBlock(databaseLanguage);
   if (block) parts.push(block);
+}
+
+function pushCandidatePreferenceBlock(parts: string[], options: SolveOptions, question = "") {
+  const companyType = options.companyType;
+  const db = options.databaseLanguage?.trim();
+  const q = question.trim() || options.questionText?.trim() || "";
+  const threadContext = effectiveConversationContext(options, q);
+  const lines: string[] = [
+    "CANDIDATE PREFERENCES (Settings — internal; never say this aloud):",
+  ];
+  if (db && shouldApplyDatabaseLanguageContext(q, threadContext)) {
+    const fence = databaseLanguageFenceTag(db);
+    lines.push(
+      `- Database Language: ${db}. Runnable SQL/query examples use the ${db} dialect in a \`${fence}\` fence — not vendor-neutral "SQL" or a generic \`sql\` tag.`,
+    );
+  }
+  if (!companyType && lines.length === 1) return;
+  if (!companyType) {
+    parts.push(lines.join("\n"));
+    return;
+  }
+  if (companyType === "product") {
+    lines.push(
+      "- Company Type: Product Based. When an example or framing choice is needed, prefer a product-company lens: end-user and product impact, ownership of a feature or system over time, scale, reliability, and measurable outcomes. Do not invent an employer, product, or metric to do this.",
+    );
+  } else if (companyType === "service") {
+    lines.push(
+      "- Company Type: Service Based. When an example or framing choice is needed, prefer a service-company lens: client and stakeholder requirements, delivery timelines, SLAs, handover, and working across client teams or projects. Do not invent a client, employer, or metric to do this.",
+    );
+  }
+  lines.push(
+    "- Company framing only on non-DSA rounds. These preferences do not change the detected interview round, difficulty, answer length, or any round-specific rules above or below. On a coding/DSA turn, the THIS-TURN DSA strategy block below (selected from this same Company Type setting) governs the answer structure instead of this framing.",
+  );
+  parts.push(lines.join("\n"));
+}
+
+/**
+ * Compact system already carries the experience band (voice and interactive).
+ * Skip the user-message year block so the spoken answer is not handed a number.
+ */
+function usesCompactLiveSystemCalibration(options: SolveOptions, question: string): boolean {
+  if (options.interactiveHandsOn) return true;
+  return !options.imageBase64 && Boolean(question.trim());
+}
+
+function pushLiveExperienceBlock(
+  parts: string[],
+  options: SolveOptions,
+  question = "",
+) {
+  if (usesCompactLiveSystemCalibration(options, question)) {
+    return;
+  }
+  const resolved: ResolvedLiveExperience = options.liveExperience ?? {
+    years: null,
+    band: null,
+    source: "unknown",
+  };
+  parts.push(buildLiveExperienceUserBlock(resolved));
 }
 
 /** Interactive: TaskSession is continuity only — never system instructions. */
@@ -261,6 +783,48 @@ DOCUMENT RULES:
   );
 }
 
+/** Same continuity rules for audio, screenshot, text, and combine. Round strategy stays separate. */
+const SHARED_CONVERSATION_CONTINUITY_RULES = `CONVERSATION CONTINUITY (audio, screenshot, text, and combine — internal; never say this aloud):
+How the question was captured does not change the answer style, the detected round, or the active thread. The next turn may arrive through any of those modes.
+From the current question and the prior Q&A, treat this turn as one of: a new independent question; a follow-up; a clarification or request for more detail; a correction or challenge; or a continuation of an ongoing coding solution, project discussion, or system design.
+- New independent question: answer it on its own. Do not keep an unrelated ask on the previous topic just because it arrived next.
+- Follow-up, clarification, or continuation: Answer ONLY that latest ask. Continue from the existing topic, assumptions, code, and design. Do not restart or repeat the full previous answer unless they asked for a recap. Keep facts consistent.
+- When the follow-up asks to write, show, code, or give an example of the previous explanation, produce that query, code, or example in this reply. Reuse the scenario, names, and assumptions already spoken. If an illustrative query or snippet needs a table, column, or class name that was not stated, choose a minimal realistic one that matches that example and say it in one sentence. That name is an illustration, not a claim about the candidate's job. Do not answer by asking for table names, columns, schema, or the desired result. Do not leave a code fence empty.
+- Correction or challenge: address it and revise the earlier answer when the challenge is justified. Newer valid corrections replace the earlier claim.
+Do not invent personal facts (employers, metrics, dates, incidents). Ask a clarifying question only when this is a new problem, a missing constraint would change the solution, and this round's THIS-TURN cap says to clarify. A follow-up that points at the previous answer is answered now.
+Prior "A:" entries are previous AI-generated answers — expected context for what the interviewer may be reacting to, NOT a verified transcript of what the candidate actually said. Never claim the candidate said or did something solely because it appears in a prior generated answer. The interviewer's latest line is the primary evidence of what is being asked now; if it seems to respond to something different from the expected answer, follow the latest line cautiously and do not reconstruct what the candidate supposedly said.
+The latest question is authoritative. Do not answer the same interviewer turn twice. Do not merge unrelated questions. If evidence conflicts, prefer the current question and verified resume or screen facts over uncertain history.`;
+
+function formatAttachedConversation(options: SolveOptions, question: string): string | undefined {
+  const conversationContext = effectiveConversationContext(options, question);
+  if (!conversationContext) return undefined;
+  const effectiveRound = resolveEffectiveSolveInterviewRound(question, conversationContext);
+  const compact = compactConversationContext(conversationContext, {
+    maxChars: effectiveRound === "lld" ? 8000 : 4500,
+    keepTurns:
+      effectiveRound === "coding_dsa" || effectiveRound === "lld" || effectiveRound === "system_design"
+        ? 6
+        : 4,
+  });
+  let threadContinuity = "";
+  if (effectiveRound === "lld") {
+    // Extract structured LLD design context from FULL conversation history BEFORE compaction
+    // so early confirmed requirements, entities, interfaces, and decisions survive long code turns.
+    const lldContext = extractLldDesignContext({
+      question,
+      conversationContext,
+      codeLanguage: options.codeLanguage,
+    });
+    const designContextBlock = formatLldDesignContextBlock(lldContext);
+    threadContinuity = `${designContextBlock ? `\n\n${designContextBlock}` : ""}\n\n${buildLldThreadContinuityBlock()}`;
+  } else if (effectiveRound === "system_design") {
+    threadContinuity = `\n\n${buildHldThreadContinuityBlock()}`;
+  }
+  return `${compact}${threadContinuity}
+
+${SHARED_CONVERSATION_CONTINUITY_RULES}`;
+}
+
 const INTERACTIVE_SCREEN_NOTE =
   `CURRENT SCREEN (priority 2 — evidence for the spoken/typed instruction above):
 The attached image was captured to support that instruction. Answer the instruction first; use the screen for visible UI/code/output/state. Ignore Crack UI/overlay and login chrome. Never say you cannot view images. If the image is blank, unclear, or insufficient, do not invent screen details — rely on the instruction and available text.`;
@@ -287,8 +851,10 @@ function assembleInteractiveSolveUserText(
     );
   }
 
-  pushLiveExperienceBlock(parts, options);
+  pushLiveExperienceBlock(parts, options, question);
   pushPreferredCodeLanguageBlock(parts, options, hasImage);
+  pushCandidatePreferenceBlock(parts, options, question);
+  pushDatabaseLanguageContextBlock(parts, options, question);
 
   // Priority 2 — current screen (image bytes attached separately)
   if (hasImage) {
@@ -305,14 +871,14 @@ function assembleInteractiveSolveUserText(
   if (options.conversationContext?.trim()) {
     parts.push(
       `EARLIER CONVERSATION (priority 5 — use only if needed for this follow-up):
-${options.conversationContext.trim()}
+${compactConversationContext(options.conversationContext)}
 
-FOLLOW-UP RULES:
-- Answer ONLY the latest instruction above.
-- Continue the same hands-on task when this is clearly a follow-up; do not restart or restate all prior guidance.
-- If the new ask is a different task, ignore stale prior Q&A and conflicting continuity context.`,
+${SHARED_CONVERSATION_CONTINUITY_RULES}`,
     );
   }
+
+  // Same round rules as voice. After evidence so P1→P5 order stays intact.
+  pushInterviewRoundMandatoryBlocks(parts, options, question);
 
   return parts.join("\n\n");
 }
@@ -331,21 +897,22 @@ export function assembleSolveUserText(options: SolveOptions): string {
     return assembleInteractiveSolveUserText(options, question, hasImage);
   }
 
-  // Text-only (voice / paste): preserve existing Question: / resume / document layout.
-  if (question && !hasImage) {
+  // Text-only, or any turn that must be resume-grounded (current project, HR, etc.).
+  if (question && (!hasImage || shouldGroundAnswerInResume(question))) {
     return buildAnswerUserText(options, question);
   }
 
-  // Image path (screenshot-only or fused text+image) — no resume (TTFT).
+  // Image path (coding/design screenshot — omit resume for TTFT).
   const parts: string[] = [];
-  if (options.conversationContext?.trim()) {
-    parts.push(
-      `${options.conversationContext.trim()}\n\nThis is a follow-up on the prior Q&A above. Answer ONLY the new on-screen question — do not re-solve the previous problem or repeat the full prior answer.`,
-    );
+  const attachedConversation = formatAttachedConversation(options, question);
+  if (attachedConversation) {
+    parts.push(attachedConversation);
   }
 
-  pushLiveExperienceBlock(parts, options);
+  pushLiveExperienceBlock(parts, options, question);
   pushPreferredCodeLanguageBlock(parts, options, true);
+  pushCandidatePreferenceBlock(parts, options, question);
+  pushDatabaseLanguageContextBlock(parts, options, question);
 
   if (question) {
     parts.push(`INTERVIEWER / CANDIDATE INSTRUCTION:\n${question}`);
@@ -360,6 +927,8 @@ export function assembleSolveUserText(options: SolveOptions): string {
     // Screenshot-only: keep the historical SCREENSHOT_INSTRUCTION wording.
     parts.push(SCREENSHOT_INSTRUCTION);
   }
+
+  pushInterviewRoundMandatoryBlocks(parts, options, question);
 
   return parts.join("\n\n");
 }
@@ -459,25 +1028,34 @@ async function extractQuestionFromImage(
   const config = getAiConfig();
   const client = getOpenAiClient();
   const prepared = await prepareVisionImage(options.imageBase64, options.mimeType);
-  const completion = await client.chat.completions.create({
+  const extractUserContent = [
+    {
+      type: "text" as const,
+      text: "Extract the on-screen interview question behind any overlay. Use SHORT + FULL. For coding platforms include the problem statement, not just the title. For plain text, quote the question.",
+    },
+    {
+      type: "image_url" as const,
+      image_url: { url: prepared.dataUrl, detail: getExtractImageDetail() },
+    },
+  ];
+  await logSolvePrompt({
+    label: "vision-extract",
     model: config.visionModel,
-    ...temperatureParams(config.visionModel, 0),
-    ...completionOutputParams(config.visionModel, getVisionMaxTokens()),
-    ...gpt5LiveParams(config.visionModel),
+    maxOut: getVisionMaxTokens(),
+    system: EXTRACT_QUESTION_SYSTEM,
+    userContent: extractUserContent,
+  });
+  const visionModel = config.visionModel;
+  const completion = await client.chat.completions.create({
+    model: visionModel,
+    ...temperatureParams(visionModel, 0),
+    ...completionOutputParams(visionModel, getVisionMaxTokens()),
+    ...gpt5VisionExtractParams(visionModel),
     messages: [
       { role: "system", content: EXTRACT_QUESTION_SYSTEM },
       {
         role: "user",
-        content: [
-          {
-            type: "text",
-            text: "Extract the on-screen interview question behind any overlay. Use SHORT + FULL. For coding platforms include the problem statement, not just the title. For plain text, quote the question.",
-          },
-          {
-            type: "image_url",
-            image_url: { url: prepared.dataUrl, detail: getExtractImageDetail() },
-          },
-        ],
+        content: extractUserContent,
       },
     ],
   });
@@ -491,26 +1069,415 @@ async function extractQuestionFromImage(
   };
 }
 
-function buildAnswerUserText(options: SolveOptions, question: string) {
-  const parts: string[] = [];
-  const resumeText = options.extraContext?.trim() || "";
-  const needsResume = Boolean(resumeText) && questionNeedsResume(question);
+/** Phased round enforcement — DSA, LLD, system design, project deep dive (one block per turn). */
+async function enrichResumeContextIfNeeded(
+  options: SolveOptions,
+  question: string,
+): Promise<SolveOptions> {
+  if (!shouldGroundAnswerInResume(question)) return options;
+  if (options.extraContext?.trim()) return options;
+  if (!options.resumeUserId) return options;
+  const extraContext = await resolveExtraContext(options.resumeUserId, null);
+  if (!extraContext) return options;
+  return { ...options, extraContext };
+}
 
-  if (options.conversationContext?.trim()) {
+function effectiveConversationContext(options: SolveOptions, question: string): string | undefined {
+  const ctx = options.conversationContext?.trim();
+  if (!ctx) return undefined;
+
+  // Preserve an active LLD thread for continuations (including "Can you implement it?" or
+  // "Yes, cars and bikes." which context-free detection may read as coding_dsa or general).
+  if (looksLikeLldThreadContinuation(question, ctx)) {
+    return ctx;
+  }
+
+  const round = detectSolveInterviewRound(question);
+  if (round === "coding_dsa" || round === "system_design" || round === "lld") {
+    if (looksLikePhasedInterviewFollowUp(question)) return ctx;
+    // Interviewer answered a clarify-only coding turn, or challenged the solution.
+    if (round === "coding_dsa" && looksLikeCodingProceedSignal(question, ctx)) {
+      return ctx;
+    }
+    if (
+      round === "coding_dsa" &&
+      !/^\s*given\b/i.test(question) &&
+      looksLikeCorrectionOfPriorAnswer(question)
+    ) {
+      return ctx;
+    }
+    // Short line about the solution already in the thread ("Does it work with negative
+    // integers?") — it names a DSA term but is not a new problem, so the thread stays.
+    if (round === "coding_dsa" && looksLikeCodingThreadFollowUp(question, ctx)) {
+      return ctx;
+    }
+    if (looksLikeStandalonePhasedInterviewProblem(question)) return undefined;
+    if (round === "coding_dsa" && !looksLikeStandaloneCodingProblem(question)) {
+      const q = question.trim();
+      const codingFollowUp =
+        q.length <= 96 &&
+        (looksLikePhasedInterviewFollowUp(question) || looksLikeCodingProceedSignal(q, ctx));
+      return codingFollowUp ? ctx : undefined;
+    }
+  }
+
+  return ctx;
+}
+
+const ANSWER_SCOPE_MANDATORY_BLOCK = `⚠️ ANSWER SCOPE (THIS-TURN — wins over general "go deeper" calibration):
+- Answer ONLY what the latest question asks. Respect THIS-TURN ANSWER LENGTH. Too long or too short fails the interview.
+- Do not add unprompted logistics, salary, extra trade-offs, a closing recap, or a second example.
+- Every answer: use we when explaining how something works or when the work is a team's. Use I when the work is the candidate's own. Do not say you.
+- Round-specific THIS-TURN rules below win on shape and length.`;
+
+/** Rounds that run their own phased block; the integrity block is not added to them. */
+const PHASED_DESIGN_ROUNDS: ReadonlySet<string> = new Set(["coding_dsa", "lld", "system_design"]);
+
+const ANSWER_INTEGRITY_MANDATORY_BLOCK = `⚠️ ANSWER INTEGRITY (THIS-TURN — applies to every answer in this round):
+- Audio, screenshot, and text do not change the round or the answer style.
+- Evidence order: this question → resume / profile → earlier Q&A → job text if provided → general knowledge. Do not present a missing fact as your own experience.
+- Never invent achievements, metrics, employers, technologies you used, salary, notice, or incidents.
+- Hypotheticals: say what you would do. Do not claim you already did it unless the resume shows it.
+- Follow-ups change only what the new question needs. If they correct you, agree in one sentence and give the corrected answer. If they ask you to write, show, or exemplify the previous explanation, produce that query, code, or example in this reply from that explanation. An illustrative table, column, or class name chosen to match that example is not a personal-experience claim. Do not stall by asking for schema, and do not open an empty fence.
+- Every answer: use we when explaining how something works or when the work is a team's. Use I when the work is the candidate's own. Do not say you.
+- Start with the direct answer you would say out loud. No restating the question, no "The question is", no "I'll answer that", no line about what the question means in an interview, and no closing summary.`;
+
+/** Behavioral replaces generic integrity — generic "say so briefly if missing" causes interview-killing disclaimers. */
+const BEHAVIORAL_ANSWER_INTEGRITY_MANDATORY_BLOCK = `⚠️ BEHAVIORAL ANSWER INTEGRITY (THIS-TURN — overrides generic ANSWER INTEGRITY above for this round):
+- Evidence priority: (1) this question and its explicit constraints (2) resume / profile (3) relevant earlier answers in this interview (4) other explicitly provided candidate context (5) general knowledge only for hypothetical or illustrative situations — never as verified personal history.
+- Every answer: use we when explaining how something works or when the work is a team's. Use I when the work is the candidate's own. Do not say you.
+- Tell ONE specific incident in first person. The first sentence is the situation (deadline, disagreement, mistake, pressure) — never a preface about honesty, missing stories, or what you are "about to" describe.
+- Score behavior: how you communicated, decided, and acted with others — not a project demo. When resume is provided, weave two or three supported resume facts naturally (service, tech, outcome) — not a stack list or employer pitch.
+- Never invent personal achievements, a different employer, company, job title, projects, specific metrics or business outcomes, past conflicts or incidents, technologies you supposedly used, management responsibilities, colleague or client names, or professional experience the context does not support. Never invent a number (percent, revenue, users) the context does not state, and never add an incidental duration, date, team size, or customer detail the context does not state to make a story sound specific.
+- Hypothetical or "how would you…" questions: propose what you would do in practical, conditional terms — do not claim you already did it, and do not invent a past incident to answer it. Use general knowledge only there, or for a realistic illustrative scenario when a story is necessary and no experience is available — never present it as a verified personal experience.
+- Follow-ups: continue from the earlier answer, answer only the new slice, and stay consistent with earlier people, facts, and outcomes. Answer the follow-up now. Do not ask them to restate the question or say you need more information before you can continue.
+- Do not open with meta-talk: no "I will be straight with you", "dramatic incident", "dress up", "do not have one", "the kind of failure", "failures I have owned were" as a vague plural essay, or "here is how I handle" instead of the story.
+- Failure/m mistake asks: one event — what slipped, what you did, what changed — not a career-wide process lecture without a single moment.`;
+
+function pushInterviewRoundMandatoryBlocks(
+  parts: string[],
+  options: SolveOptions,
+  question: string,
+) {
+  if (question.trim()) {
+    parts.push(ANSWER_SCOPE_MANDATORY_BLOCK);
+  }
+  const threadContext = effectiveConversationContext(options, question);
+  const round = resolveEffectiveSolveInterviewRound(question, threadContext);
+
+  // Phased rounds (DSA / LLD / HLD) keep their own blocks unchanged; every other
+  // round shares the evidence / truthfulness / correction rules.
+  if (question.trim() && !PHASED_DESIGN_ROUNDS.has(round)) {
     parts.push(
-      `${options.conversationContext.trim()}
-
-FOLLOW-UP RULES for the new question below:
-- The interviewer may ask ANYTHING next (code, example, why, trade-offs, use cases, edge case, another approach, deeper detail, "what if", etc.).
-- Answer ONLY that latest ask. Use the prior Q&A as context for the same thread — do not restart or repeat the full previous answer.
-- Stay on the MOST RECENT prior topic. Never pull in or re-paste an older unrelated problem's solution.
-- If the new ask is clearly a different topic, ignore the prior Q&A and answer it on its own.
-- Match depth to the follow-up (e.g. "show me code" → code; "why?" → rationale only) — natural, first-person, speakable.`,
+      round === "behavioral"
+        ? BEHAVIORAL_ANSWER_INTEGRITY_MANDATORY_BLOCK
+        : ANSWER_INTEGRITY_MANDATORY_BLOCK,
     );
   }
 
-  pushLiveExperienceBlock(parts, options);
+  // Settings → Company Type selects the DSA strategy (existing setting only).
+  const dsaStrategy = resolveDsaCompanyStrategy(options.companyType);
+  const dsaTier = resolveDsaExperienceTier({
+    years: options.liveExperience?.years ?? null,
+    band: liveExperienceBandForPrompt(options.liveExperience),
+  });
+  const codingTurn =
+    round === "coding_dsa" ? resolveCodingInterviewTurn(question, threadContext) : undefined;
+  const serviceDsaTurn =
+    codingTurn && dsaStrategy === "service"
+      ? resolveServiceDsaTurn(codingTurn, question, threadContext)
+      : undefined;
+  const serviceDsaOneShot =
+    serviceDsaTurn === "one_shot" || serviceDsaTurn === "one_shot_continue";
+
+  if (question.trim()) {
+    parts.push(
+      // The generic block sizes one phased stage ("never the whole solution in one
+      // reply"); a Service one-shot turn carries its own section targets instead.
+      serviceDsaOneShot
+        ? buildServiceDsaAnswerLengthBlock()
+        : buildAnswerLengthUserBlock({
+            round,
+            question,
+            conversationContext: threadContext,
+            experienceBand: liveExperienceBandForPrompt(options.liveExperience),
+            experienceYears: options.liveExperience?.years ?? null,
+          }),
+    );
+  }
+
+  if (question.trim() && shouldAttachDirectAnswerExample(round, question)) {
+    parts.push(
+      buildDirectAnswerExampleBlock(resolveDirectAnswerExampleKind(question, round), {
+        codeLanguage: options.codeLanguage,
+        databaseLanguage: options.databaseLanguage,
+        question,
+      }),
+    );
+  }
+
+  // Practical work examples ("How have you used caching?", "give a real-world example").
+  // Direct-answer rounds only — DSA / LLD / HLD keep their own phased rules.
+  if (question.trim() && !PHASED_DESIGN_ROUNDS.has(round)) {
+    const practicalMode = resolvePracticalExampleMode(question);
+    // "Give ONE concrete example" would drop every part after the first.
+    if (practicalMode !== "none" && !looksLikeMultiPartExplanation(question)) {
+      parts.push(
+        buildPracticalExampleUserBlock({
+          mode: practicalMode,
+          // Interactive turns never carry the resume text; only claim it when it is in this prompt.
+          hasResume:
+            !options.interactiveHandsOn &&
+            Boolean(options.extraContext?.trim()) &&
+            shouldGroundAnswerInResume(question),
+        }),
+      );
+    }
+  }
+
+  switch (round) {
+    case "coding_dsa": {
+      const turn = codingTurn ?? resolveCodingInterviewTurn(question, threadContext);
+      if (serviceDsaTurn) {
+        // Optimized by default; brute force / both only on an explicit interviewer ask.
+        const approachMode = resolveServiceDsaApproachMode(question, threadContext);
+        if (serviceDsaTurn === "one_shot") {
+          // Direct six-step solution replaces the clarify-only opening.
+          parts.push(buildServiceDsaDirectBlock({ tier: dsaTier, approachMode }));
+          parts.push(SERVICE_DSA_OUTPUT_CAP);
+        } else if (serviceDsaTurn === "one_shot_continue") {
+          parts.push(buildServiceDsaContinueBlock({ tier: dsaTier, approachMode }));
+          parts.push(SERVICE_DSA_CONTINUE_OUTPUT_CAP);
+        } else {
+          // Self-contained Service follow-up — the Product phased follow-up block is not attached.
+          parts.push(buildServiceDsaFollowUpBlock({ tier: dsaTier }));
+        }
+      } else {
+        // Product: existing candidate-led phased flow, verbatim, + intent-driven structured-reasoning enrichment.
+        const productIntent =
+          turn === "first_clarify"
+            ? ("new_problem" as const)
+            : resolveProductDsaIntent(question, threadContext);
+        parts.push(buildDsaCodingUserMandatoryBlock({ turn }));
+        parts.push(
+          buildProductDsaStrategyBlock({ turn, tier: dsaTier, intent: productIntent }),
+        );
+        if (turn === "first_clarify") {
+          parts.push(DSA_OPENING_OUTPUT_CAP);
+        } else if (turn === "continue") {
+          parts.push(DSA_CONTINUE_OUTPUT_CAP);
+        }
+        // Stage/intent word targets land last so they win over the generic length block.
+        parts.push(buildProductDsaLengthBlock({ turn, intent: productIntent }));
+      }
+      break;
+    }
+    case "lld": {
+      const turn = resolveLldInterviewTurn(question, threadContext);
+      parts.push(
+        buildLldUserMandatoryBlock({
+          turn,
+          question,
+          conversationContext: threadContext,
+          codeLanguage: options.codeLanguage,
+        }),
+      );
+      if (turn === "first_clarify") {
+        parts.push(LLD_FIRST_TURN_OUTPUT_CAP);
+      }
+      break;
+    }
+    case "system_design": {
+      const turn = resolveSystemDesignInterviewTurn(question, threadContext);
+      parts.push(
+        buildSystemDesignUserMandatoryBlock({
+          turn,
+          experienceBand: liveExperienceBandForPrompt(options.liveExperience),
+        }),
+      );
+      if (turn === "first_clarify") {
+        parts.push(HLD_FIRST_TURN_OUTPUT_CAP);
+      }
+      break;
+    }
+    case "project_deep_dive": {
+      const turn = resolveProjectDeepDiveTurn(question, threadContext);
+      parts.push(buildProjectDeepDiveUserMandatoryBlock({ turn }));
+      if (turn === "full_deep_dive") {
+        parts.push(DIRECT_ANSWER_TURN_OUTPUT_CAP);
+        parts.push(PROJECT_DEEP_DIVE_COMPLETE_ANSWER_CAP);
+      } else if (turn === "focused_topic") {
+        parts.push(DIRECT_ANSWER_TURN_OUTPUT_CAP);
+        parts.push(PROJECT_FOCUSED_ANSWER_CAP);
+      }
+      break;
+    }
+    case "hiring_manager": {
+      const turn = resolveHiringManagerInterviewTurn(question, threadContext);
+      parts.push(
+        buildHiringManagerUserMandatoryBlock({
+          turn,
+          experienceBand: liveExperienceBandForPrompt(options.liveExperience),
+        }),
+      );
+      if (turn === "full_story") {
+        parts.push(DIRECT_ANSWER_TURN_OUTPUT_CAP);
+        parts.push(HIRING_MANAGER_COMPLETE_ANSWER_CAP);
+      }
+      break;
+    }
+    case "client": {
+      const turn = resolveClientRoundTurn(question, threadContext);
+      parts.push(
+        buildClientRoundUserMandatoryBlock({
+          turn,
+          experienceBand: liveExperienceBandForPrompt(options.liveExperience),
+        }),
+      );
+      if (turn === "full_response") {
+        parts.push(DIRECT_ANSWER_TURN_OUTPUT_CAP);
+        parts.push(CLIENT_ROUND_COMPLETE_ANSWER_CAP);
+      }
+      break;
+    }
+    case "leadership": {
+      const turn = resolveLeadershipInterviewTurn(question, threadContext);
+      parts.push(
+        buildLeadershipUserMandatoryBlock({
+          turn,
+          experienceBand: liveExperienceBandForPrompt(options.liveExperience),
+        }),
+      );
+      if (turn === "full_story") {
+        parts.push(LEADERSHIP_COMPLETE_ANSWER_CAP);
+      }
+      break;
+    }
+    case "behavioral": {
+      const turn = resolveBehavioralInterviewTurn(question, threadContext);
+      parts.push(
+        buildBehavioralUserMandatoryBlock({
+          turn,
+          experienceBand: liveExperienceBandForPrompt(options.liveExperience),
+        }),
+      );
+      if (turn === "full_story") {
+        parts.push(DIRECT_ANSWER_TURN_OUTPUT_CAP);
+        parts.push(BEHAVIORAL_COMPLETE_ANSWER_CAP);
+      }
+      break;
+    }
+    case "hr_screening": {
+      const turn = resolveHrScreeningTurn(question, threadContext);
+      parts.push(buildHrScreeningUserMandatoryBlock({ turn }));
+      if (turn === "full_response") {
+        parts.push(DIRECT_ANSWER_TURN_OUTPUT_CAP);
+        parts.push(HR_FULL_RESPONSE_OUTPUT_CAP);
+      }
+      break;
+    }
+    case "technical_screening": {
+      const turn = resolveTechnicalScreeningTurn(question, threadContext);
+      parts.push(buildTechnicalScreeningUserMandatoryBlock({ turn, question }));
+      if (turn === "full_response") {
+        parts.push(DIRECT_ANSWER_TURN_OUTPUT_CAP);
+        parts.push(TECHNICAL_SCREENING_COMPLETE_ANSWER_CAP);
+      }
+      break;
+    }
+    case "sql_database": {
+      const turn = resolveSqlDatabaseTurn(question, threadContext);
+      parts.push(buildSqlDatabaseUserMandatoryBlock({ turn, question }));
+      if (turn === "full_response") {
+        parts.push(DIRECT_ANSWER_TURN_OUTPUT_CAP);
+        parts.push(SQL_DATABASE_COMPLETE_ANSWER_CAP);
+      } else if (sqlTurnNeedsQueryFence(question)) {
+        parts.push(SQL_FOLLOW_UP_QUERY_CAP);
+      }
+      break;
+    }
+    default:
+      break;
+  }
+
+  // Screenshot capture whose text names no round (no transcript, or a pointer like
+  // "solve this"): the problem is on the screen, so no coding block was selected above.
+  // Service DSA still owes a one-shot answer there — conditional on what the screen shows.
+  if (
+    round === "general" &&
+    dsaStrategy === "service" &&
+    Boolean(options.imageBase64) &&
+    !options.interactiveHandsOn
+  ) {
+    parts.push(
+      buildServiceDsaScreenBlock({
+        tier: dsaTier,
+        hasThread: Boolean(threadContext),
+        // A spoken pointer such as "solve this with brute force" still selects the approach.
+        approachMode: resolveServiceDsaApproachMode(question),
+      }),
+    );
+  }
+}
+
+const DSA_OPENING_OUTPUT_CAP = `THIS-TURN OUTPUT CAP (Coding / DSA opening — overrides any "solve it now" reading of the question):
+This reply is not the solution. End after a short restatement and at most 1–2 essential clarifying questions.
+FORBIDDEN this turn: approach, algorithm name, code fence, dry run, correctness, Big O, and any return value or constraint the interviewer did not state. If something that would change the code is missing, ask — do not invent it.`;
+
+const DSA_CONTINUE_OUTPUT_CAP = `THIS-TURN OUTPUT CAP (Coding / DSA continue): ONE next stage only, then stop. Do not bundle approach, code, dry run, and complexity in this reply. After a clarifying answer, the next reply is the approach and nothing else. Code comes only after an approach is already in the thread. A dry run comes only after code is already in the thread.`;
+
+const LLD_FIRST_TURN_OUTPUT_CAP = `THIS-TURN OUTPUT CAP (overrides the question wording above): Deliver ONLY LLD stage 1 — requirements, assumptions, and scope for this problem. Ask only questions that would change the classes. Where the interviewer has not answered, state the assumption. Do NOT list classes, relationships, patterns, workflow, or code yet.`;
+
+const HLD_FIRST_TURN_OUTPUT_CAP = `THIS-TURN OUTPUT CAP (overrides the question wording above): HLD step 1 in ~50–90 words — mostly scope/scale questions; tone matches LIVE SESSION EXPERIENCE CALIBRATION / EXPERIENCE-AWARE band (profile or resume). Full words only. Do NOT define the product or say "You asked me to". No architecture yet. Stop when done.`;
+
+const DIRECT_ANSWER_TURN_OUTPUT_CAP = `THIS-TURN OUTPUT CAP (DIRECT ANSWER round): Complete speakable answer for THIS question in one reply — jitna pucha utna. Stay inside THIS-TURN ANSWER LENGTH above (spoken only). If a DIRECT-ANSWER ILLUSTRATIVE EXAMPLE block is present, put the fence after the spoken answer — the example does not count toward that length. Brief assumptions OK; do NOT defer the main answer to follow-ups.`;
+
+const HR_FULL_RESPONSE_OUTPUT_CAP = `THIS-TURN OUTPUT CAP (HR screening): Stay inside THIS-TURN ANSWER LENGTH (logistics short, intro/experience longer). Stop when answered. No bullet lists unless they asked.`;
+
+const TECHNICAL_SCREENING_COMPLETE_ANSWER_CAP = `THIS-TURN OUTPUT CAP (Technical screening): Stay inside THIS-TURN ANSWER LENGTH. Include parts this intent needs, then stop — no padding or unrelated topics.`;
+
+const SQL_DATABASE_COMPLETE_ANSWER_CAP = `THIS-TURN OUTPUT CAP (SQL & database): Stay inside THIS-TURN ANSWER LENGTH for what is spoken. A query fence, when this question needs one, comes after the speech and does not count toward that length. Use only the shape this question needs, then stop. Do not name the question type.`;
+
+const SQL_FOLLOW_UP_QUERY_CAP = `THIS-TURN OUTPUT CAP (SQL follow-up — they asked for the query):
+Speech first: one or two sentences that name the tables, taken from the previous answer's example. Then exactly one closed SQL fence with the full runnable query. When "this" follows a comparison, put both queries in that fence. The fence is never empty. Do not ask for table names, columns, or the result they want.`;
+
+const CLIENT_ROUND_COMPLETE_ANSWER_CAP = `THIS-TURN OUTPUT CAP (Client round): Stay inside THIS-TURN ANSWER LENGTH. Say what you would tell the client, what you would clarify, what you will not promise, and the next step. Do not retell an unrelated client moment. No code. No questions-only deferral. No unsupported promises.`;
+
+const HIRING_MANAGER_COMPLETE_ANSWER_CAP = `THIS-TURN OUTPUT CAP (Hiring manager / final): Stay inside THIS-TURN ANSWER LENGTH. One complete answer for this question. On a product question: the call, the user or business reason, and what you own. No stack tour. No metric that is not in the background. No closing pitch covering every topic.`;
+
+const PROJECT_DEEP_DIVE_COMPLETE_ANSWER_CAP = `THIS-TURN OUTPUT CAP (Project — open walkthrough only): Stay inside THIS-TURN ANSWER LENGTH. Product purpose, users, your ownership, one decision or supported outcome. Architecture only if they asked how it is built.`;
+
+const PROJECT_FOCUSED_ANSWER_CAP = `THIS-TURN OUTPUT CAP (Project — this product question): Stay inside THIS-TURN ANSWER LENGTH — aim near the middle, maximum is a hard ceiling. First sentence answers the question. No stack tour, no repeated product introduction, no metric that is not in the background. Architecture only when they asked how it is built: 5–7 sentences, no module list.`;
+
+const BEHAVIORAL_COMPLETE_ANSWER_CAP = `THIS-TURN OUTPUT CAP (Behavioral): ONE complete speakable answer for this question — not a teaser or outline. First sentence is the situation — no honesty preface, no employer/product name drop every time. Most words on how you behaved (what you said, decided, did with others), then result and what you learned. Hit the middle of THIS-TURN ANSWER LENGTH for story asks. Hypothetical/simple asks stay short. Not a project demo. No invented company, metric, or achievement.`;
+
+const LEADERSHIP_COMPLETE_ANSWER_CAP = `THIS-TURN OUTPUT CAP (Leadership / managerial): Stay inside THIS-TURN ANSWER LENGTH. First sentence answers the question. A hypothetical is the approach for this role, not a recycled story. A past ask is one example. No invented teams, titles, or direct reports.`;
+
+function buildAnswerUserText(options: SolveOptions, question: string) {
+  const parts: string[] = [];
+  const resumeText = options.extraContext?.trim() || "";
+  // Project deep-dive asks ("walk me through your latest project…") and their
+  // thread follow-ups ground in the resume even when the literal wording does
+  // not match questionNeedsResume.
+  const threadRound = resolveEffectiveSolveInterviewRound(
+    question,
+    effectiveConversationContext(options, question),
+  );
+  const needsResume =
+    Boolean(resumeText) &&
+    (shouldGroundAnswerInResume(question) ||
+      threadRound === "project_deep_dive" ||
+      threadRound === "leadership" ||
+      threadRound === "client");
+  const attachedConversation = formatAttachedConversation(options, question);
+  if (attachedConversation) {
+    parts.push(attachedConversation);
+  }
+
+  pushLiveExperienceBlock(parts, options, question);
   pushPreferredCodeLanguageBlock(parts, options, false);
+  pushCandidatePreferenceBlock(parts, options, question);
+  pushDatabaseLanguageContextBlock(parts, options, question);
 
   pushDocumentBlock(parts, options);
   pushTaskContextBlock(parts, options);
@@ -518,17 +1485,33 @@ FOLLOW-UP RULES for the new question below:
   if (needsResume) {
     const summary = analyzeResumeExperience(resumeText);
     const yearsRule = summary.shouldMentionYears && summary.yearsLabel
-      ? `Total experience across ALL companies in the resume is ${summary.yearsLabel} — use that if mentioning years, never a smaller guess like 5 years.`
-      : "Do NOT state a total years-of-experience number unless the resume/profile clearly supports it — describe the candidate's career across the companies and roles listed instead.";
-    parts.push(
-      `IMPORTANT: This is an HR / resume / behavioral question. Answer ONLY from the resume and profile context below. ${yearsRule} Mention real company names, titles, projects, and technologies from that context — never invent a generic "tech company", degree, tenure, salary figure, or notice period. If salary, notice, or joining date are missing, say you are open to discuss / flexible in one short sentence — do not fabricate numbers.`,
-    );
+      ? `Do NOT volunteer years on an intro. Only if they ask how many years / total experience, say exactly "${summary.yearsLabel}" — never a profile or calibration number.`
+      : "Do NOT state a years-of-experience number. No profile or calibration figure is a fact to speak.";
+    const practicalExperience = resolvePracticalExampleMode(question) === "experience";
+    const grounding =
+      practicalExperience
+        ? `IMPORTANT: This asks how the candidate used a technology in real work. Personal claims (projects, employers, responsibilities, outcomes) must come ONLY from the resume and profile context below — see PRACTICAL WORK EXAMPLE; the technical explanation itself may use general knowledge. ${yearsRule} Never invent employers, product names, or metrics.`
+        : threadRound === "behavioral"
+          ? `IMPORTANT: Resume below is for plausibility only (seniority, domain). ${yearsRule} ${RESUME_HR_GROUNDING_HINT} Behavioral answers score how the candidate behaved in a situation — not what the project does. Tell one story focused on their actions and choices with others; do not lead with or repeat employer/product names every time. Do not invent a different employer, metric, or achievement. Do not say the resume has no written story.`
+          : threadRound === "client"
+            ? `IMPORTANT: This is a client-round question about how the candidate works with a client. The resume below is the only source for role, employers, client contact, and outcomes. ${yearsRule} Use a client interaction only when the resume states it. If the resume does not show ownership of the client relationship, say what this role actually does with clients. Do not invent an account, a contract, a client name, a commercial term, or an outcome. Do not turn the answer into a technical design.`
+            : threadRound === "hiring_manager"
+              ? `IMPORTANT: This is a hiring-manager question about how the candidate contributes to the product and the business. The resume below is the only source for role, product, users, and outcomes. ${yearsRule} Use a product fact only when it is this same situation. If the resume does not show roadmap ownership, a team, or a business metric, do not claim them. Do not turn the answer into a technical design.`
+              : `IMPORTANT: This is an HR / resume / project / behavioral question. Answer ONLY from the resume and profile context below. ${yearsRule} ${RESUME_HR_GROUNDING_HINT} For "current project" or "current work" asks, describe the most recent role and the actual product/system named in the CV (not a generic or invented module). On a general intro, lead with role and work — do not force the employer name. Name the company when they ask where you work or to walk through jobs. Never invent employers, product names, salary, or notice period. If salary, notice, or joining date are missing, say you are open to discuss / flexible in one short sentence.`;
+    parts.push(grounding);
   }
 
   parts.push(`Question:\n${question}`);
 
+  pushInterviewRoundMandatoryBlocks(parts, options, question);
+
   if (needsResume) {
-    const resumeBlock = formatResumeContext(resumeText);
+    const resumeBlock = formatResumeContext(
+      resumeText,
+      threadRound === "behavioral"
+        ? { maxBodyChars: BEHAVIORAL_RESUME_BODY_MAX_CHARS }
+        : undefined,
+    );
     if (resumeBlock) {
       parts.push(resumeBlock);
     }
@@ -538,9 +1521,152 @@ FOLLOW-UP RULES for the new question below:
 
 function answerTemperature(options: SolveOptions, question: string) {
   const resumeText = options.extraContext?.trim() || "";
-  if (resumeText && questionNeedsResume(question)) return 0;
+  if (resumeText && (questionNeedsResume(question) || shouldGroundAnswerInResume(question))) return 0;
   if (resumeText) return 0.1;
   return 0.2;
+}
+
+type SolveStreamRequest = {
+  primaryModel: string;
+  backupModel: string;
+  tertiaryBackupModel?: string;
+  quaternaryBackupModel?: string;
+  withPriority: boolean;
+  temperature: number;
+  maxOut: number;
+  design: boolean;
+  quality: boolean;
+  taskCategory: SolveTaskCategory;
+  interviewRound: SolveInterviewRound;
+  messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[];
+  promptContext: {
+    question: string;
+    round: SolveInterviewRound;
+    companyType?: "product" | "service";
+    conversationContext?: string;
+  };
+};
+
+type StreamUsageSink = {
+  text: string;
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+  model: string;
+};
+
+function promptContextFor(
+  question: string,
+  conversationContext?: string,
+  companyType?: "product" | "service",
+): {
+  question: string;
+  round: SolveInterviewRound;
+  companyType?: "product" | "service";
+  conversationContext?: string;
+} {
+  return {
+    question,
+    round: resolveEffectiveSolveInterviewRound(question, conversationContext),
+    companyType,
+    conversationContext,
+  };
+}
+
+function loggedSystemPrompt(
+  prompt: string,
+  model: string,
+  promptContext: {
+    question: string;
+    round: SolveInterviewRound;
+    companyType?: "product" | "service";
+  },
+): string {
+  const [system] = applyModelPromptModules([{ role: "system", content: prompt }], model, promptContext);
+  return typeof system?.content === "string" ? system.content : prompt;
+}
+
+async function* readChatContent(
+  completion: ChatCompletionStream,
+  sink: StreamUsageSink,
+): AsyncGenerator<string> {
+  if (
+    completion == null ||
+    typeof (completion as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] !== "function"
+  ) {
+    throw new Error("Expected a streamed chat completion");
+  }
+  const stream = completion as AsyncIterable<{
+    usage?: Parameters<typeof readCompletionTokenUsage>[0];
+    choices?: Array<{ delta?: { content?: string | null } }>;
+  }>;
+  sink.text = "";
+  sink.inputTokens = 0;
+  sink.outputTokens = 0;
+  sink.cachedInputTokens = 0;
+  for await (const chunk of stream) {
+    if (chunk.usage) {
+      const usage = readCompletionTokenUsage(chunk.usage);
+      sink.inputTokens = usage.inputTokens || sink.inputTokens;
+      sink.outputTokens = usage.outputTokens || sink.outputTokens;
+      sink.cachedInputTokens = usage.cachedInputTokens || sink.cachedInputTokens;
+    }
+    const delta = chunk.choices?.[0]?.delta?.content ?? "";
+    if (!delta) continue;
+    sink.text += delta;
+    yield sink.text;
+  }
+}
+
+/** Primary stream, then backup(s) after API failure or an unusable answer (optional third tier). */
+async function* streamRoutedAnswer(request: SolveStreamRequest, sink: StreamUsageSink): AsyncGenerator<string> {
+  const chain = solveModelFallbackChain(request);
+  const routedPrimary = chain[0] ?? request.primaryModel;
+
+  for (let i = 0; i < chain.length; i++) {
+    const model = chain[i]!;
+    const next = chain[i + 1];
+    const isRoutedPrimary = model === routedPrimary;
+    const reasoningEffort = reasoningEffortForRoutedModel(model, request, request.design);
+
+    try {
+      const opened = await openSolveChatStream({
+        ...request,
+        primaryModel: model,
+        backupModel: next ?? model,
+        reasoningEffort,
+        interviewRound: request.interviewRound,
+      });
+      sink.model = opened.model;
+      sink.text = "";
+      sink.inputTokens = 0;
+      sink.outputTokens = 0;
+      sink.cachedInputTokens = 0;
+      yield* readChatContent(opened.completion, sink);
+    } catch (error) {
+      if (sink.text.trim() || !next || !shouldRetryWithBackupModel(error, model, next)) {
+        throw error;
+      }
+      console.warn(
+        `[solve] stream failed (${model}), falling back to ${next}: ${formatProviderError(error)}`,
+      );
+      continue;
+    }
+
+    const primaryUnusable =
+      isRoutedPrimary &&
+      shouldFallbackToBackup({
+        primaryModel: routedPrimary,
+        backupModel: request.backupModel,
+        alreadyUsedBackup: false,
+        answerText: sink.text,
+      });
+    if (next && (!sink.text.trim() || primaryUnusable)) {
+      console.warn(`[solve] answer unusable from ${model}, falling back to ${next}`);
+      continue;
+    }
+    return;
+  }
 }
 
 async function* streamCheapTwoStep(options: SolveOptions): AsyncGenerator<StreamSolveEvent> {
@@ -570,70 +1696,260 @@ async function* streamCheapTwoStep(options: SolveOptions): AsyncGenerator<Stream
     return;
   }
 
+  const groundedOptions = await enrichResumeContextIfNeeded(options, fullQuestion);
   const prompt = selectSolveSystemPrompt({
-    interactiveHandsOn: options.interactiveHandsOn,
-    liveExperienceYears: liveExperienceYears(options),
-    mode: options.mode,
+    interactiveHandsOn: groundedOptions.interactiveHandsOn,
+    liveExperienceYears: liveExperienceYears(groundedOptions),
     questionText: fullQuestion,
-    imageBase64: options.imageBase64,
-    extraContext: options.extraContext,
-    companyPack: options.companyPack,
-    outputLanguage: options.outputLanguage,
-    codeLanguage: options.codeLanguage,
+    imageBase64: groundedOptions.imageBase64,
+    extraContext: groundedOptions.extraContext,
+    outputLanguage: groundedOptions.outputLanguage,
+    codeLanguage: groundedOptions.codeLanguage,
+    databaseLanguage: groundedOptions.databaseLanguage,
+    conversationContext: groundedOptions.conversationContext,
+    companyType: groundedOptions.companyType,
   });
-  const client = getOpenAiClient();
   const config = getAiConfig();
-  const design = looksLikeDesignQuestion(fullQuestion, options.mode);
-  const maxOut = getAnswerMaxTokens(options, fullQuestion);
-  const model = pickStreamModel(options, config);
+  const design = looksLikeDesignQuestion(fullQuestion);
+  const maxOut = getAnswerMaxTokens(groundedOptions, fullQuestion);
+  const route = pickStreamModelRoute(groundedOptions, config);
 
   const emptyResult = streamTextToResult("", displayLabel);
   yield { type: "delta", text: "", result: emptyResult };
 
-  const completion = await client.chat.completions.create({
-    model,
-    ...temperatureParams(model, answerTemperature(options, fullQuestion)),
-    ...completionOutputParams(model, maxOut),
-    ...gpt5LiveParams(model, {
-      design,
-      quality: isQualitySolvePath(options),
-    }),
-    stream: true,
-    stream_options: { include_usage: true },
-    messages: [
-      { role: "system", content: prompt },
-      { role: "user", content: buildAnswerUserText(options, fullQuestion) },
-    ],
+  const twoStepUserText = buildAnswerUserText(groundedOptions, fullQuestion);
+  const promptContext = promptContextFor(
+    fullQuestion,
+    groundedOptions.conversationContext,
+    groundedOptions.companyType,
+  );
+  await logSolvePrompt({
+    label: "solve-two-step-answer",
+    model: route.model,
+    taskCategory: route.taskCategory,
+    maxOut,
+    system: loggedSystemPrompt(prompt, route.model, promptContext),
+    userContent: twoStepUserText,
   });
 
-  let text = "";
-  let answerInput = 0;
-  let answerOutput = 0;
-
-  for await (const chunk of completion) {
-    if (chunk.usage) {
-      answerInput = chunk.usage.prompt_tokens ?? answerInput;
-      answerOutput = chunk.usage.completion_tokens ?? answerOutput;
-    }
-    const delta = chunk.choices[0]?.delta?.content ?? "";
-    if (!delta) continue;
-    text += delta;
+  const sink: StreamUsageSink = {
+    text: "",
+    inputTokens: 0,
+    outputTokens: 0,
+    cachedInputTokens: 0,
+    model: route.model,
+  };
+  for await (const text of streamRoutedAnswer(
+    {
+      primaryModel: route.model,
+      backupModel: route.backupModel,
+      tertiaryBackupModel: route.tertiaryBackupModel,
+      quaternaryBackupModel: route.quaternaryBackupModel,
+      withPriority: false,
+      temperature: answerTemperature(groundedOptions, fullQuestion),
+      maxOut,
+      design,
+      quality: isQualitySolvePath(groundedOptions),
+      taskCategory: route.taskCategory,
+      interviewRound: route.interviewRound,
+      promptContext,
+      messages: [
+        { role: "system", content: prompt },
+        { role: "user", content: twoStepUserText },
+      ],
+    },
+    sink,
+  )) {
     yield { type: "delta", text, result: streamTextToResult(text, displayLabel) };
   }
 
-  if (!text.trim()) {
+  if (!sink.text.trim()) {
     throw new Error("AI provider returned an empty answer");
+  }
+
+  let finalText = sink.text;
+  let extraInputTokens = 0;
+  let extraOutputTokens = 0;
+  if (route.interviewRound === "lld" && fullQuestion) {
+    const validated = await maybeValidateLldAnswer({
+      question: fullQuestion,
+      draftAnswer: sink.text,
+      options: groundedOptions,
+      generatorModel: sink.model,
+      config,
+      maxOut,
+    });
+    extraInputTokens = validated.inputTokens;
+    extraOutputTokens = validated.outputTokens;
+    if (validated.repaired) {
+      finalText = validated.text;
+      yield { type: "delta", text: finalText, result: streamTextToResult(finalText, displayLabel) };
+    }
   }
 
   yield {
     type: "done",
-    text,
-    result: streamTextToResult(text, displayLabel),
-    inputTokens: extractedRaw.inputTokens + answerInput,
-    outputTokens: extractedRaw.outputTokens + answerOutput,
+    text: finalText,
+    result: streamTextToResult(finalText, displayLabel),
+    inputTokens: extractedRaw.inputTokens + sink.inputTokens + extraInputTokens,
+    outputTokens: extractedRaw.outputTokens + sink.outputTokens + extraOutputTokens,
+    cachedInputTokens: sink.cachedInputTokens,
+    taskCategory: route.taskCategory,
     demo: false,
-    model,
+    model: sink.model,
   };
+}
+
+/**
+ * OPENAI_PRIORITY_TIER=true   → priority processing for every live answer
+ *                               (voice, typed/pasted, screenshot, interactive).
+ * OPENAI_PRIORITY_TIER=voice  → priority for the voice-only fast path only.
+ */
+function usePriorityTier(voiceOnlyFast: boolean): boolean {
+  const flag = process.env.OPENAI_PRIORITY_TIER?.trim().toLowerCase();
+  if (flag === "true") return true;
+  if (flag === "voice") return voiceOnlyFast;
+  return false;
+}
+
+function isServiceTierRejected(error: unknown): boolean {
+  return (
+    error instanceof OpenAI.APIError &&
+    error.status === 400 &&
+    /service_tier/i.test(error.message)
+  );
+}
+
+type LldValidationPassResult = {
+  text: string;
+  repaired: boolean;
+  validatorModel?: string;
+  inputTokens: number;
+  outputTokens: number;
+};
+
+/**
+ * Independent LLD code-validation & repair pass.
+ * Runs deterministic checks first (<1ms); only invokes an independent configured
+ * validator model when the implementation is complex OR a critical defect was found
+ * (wrong language, unclosed fence, unbalanced braces, TODO stubs, unsupported
+ * concurrency/idempotency claims, scope drift, or mock-interview artifacts).
+ * Small conceptual follow-ups NEVER trigger an extra model call.
+ */
+async function maybeValidateLldAnswer(input: {
+  question: string;
+  draftAnswer: string;
+  options: SolveOptions;
+  generatorModel: string;
+  config: AiConfig;
+  maxOut: number;
+}): Promise<LldValidationPassResult> {
+  const { question, draftAnswer, options, generatorModel, config, maxOut } = input;
+  const threadContext = effectiveConversationContext(options, question);
+  const turn = resolveLldInterviewTurn(question, threadContext);
+  const designContext = extractLldDesignContext({
+    question,
+    conversationContext: threadContext,
+    codeLanguage: options.codeLanguage,
+  });
+  const classification = classifyLldQuestionCategory({
+    question,
+    conversationContext: threadContext,
+    turn,
+    designContext,
+  });
+  const report = validateLldResponse({
+    answerText: draftAnswer,
+    codeLanguage: options.codeLanguage,
+    classification,
+    designContext,
+  });
+
+  if (
+    process.env.LLD_INDEPENDENT_VALIDATION?.trim().toLowerCase() === "false" ||
+    !shouldRunLldIndependentValidation({
+      classification,
+      validationReport: report,
+      answerText: draftAnswer,
+    })
+  ) {
+    return { text: draftAnswer, repaired: false, inputTokens: 0, outputTokens: 0 };
+  }
+
+  const validatorRoute = selectLldValidatorModel(generatorModel, config);
+  const messages = buildLldValidationReviewMessages({
+    question,
+    draftAnswer,
+    codeLanguage: options.codeLanguage,
+    designContext,
+    validationReport: report,
+  });
+
+  const runValidator = async (model: string) => {
+    const client = getChatClientForModel(model);
+    return client.chat.completions.create({
+      model,
+      ...temperatureParams(model, 0.1),
+      ...completionOutputParams(model, Math.max(maxOut, 2400)),
+      ...liveModelParams(model, {
+        design: true,
+        quality: true,
+        taskCategory: "lld",
+        reasoningEffort: "medium",
+      }),
+      messages,
+    });
+  };
+
+  try {
+    let usedModel = validatorRoute.primary;
+    let completion;
+    try {
+      completion = await runValidator(validatorRoute.primary);
+    } catch (error) {
+      if (!shouldRetryWithBackupModel(error, validatorRoute.primary, validatorRoute.backup)) {
+        throw error;
+      }
+      usedModel = validatorRoute.backup;
+      completion = await runValidator(validatorRoute.backup);
+    }
+    const reviewed = completion.choices[0]?.message?.content?.trim() || "";
+    const usage = readCompletionTokenUsage(completion.usage);
+    if (!reviewed || reviewed.length < Math.min(40, draftAnswer.trim().length)) {
+      return {
+        text: draftAnswer,
+        repaired: false,
+        validatorModel: usedModel,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+      };
+    }
+    const postReport = validateLldResponse({
+      answerText: reviewed,
+      codeLanguage: options.codeLanguage,
+      classification,
+      designContext,
+    });
+    const draftCritical = report.issues.filter((i) => i.severity === "critical").length;
+    const postCritical = postReport.issues.filter((i) => i.severity === "critical").length;
+    // Accept the validated answer unless it introduced new critical defects
+    const acceptReviewed = postCritical <= draftCritical;
+    console.info(
+      `[lld-validate] gen=${generatorModel} validator=${usedModel} preIssues=${report.issues.length} postIssues=${postReport.issues.length} accepted=${acceptReviewed}`,
+    );
+    return {
+      text: acceptReviewed ? reviewed : draftAnswer,
+      repaired: acceptReviewed && reviewed !== draftAnswer,
+      validatorModel: usedModel,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+    };
+  } catch (error) {
+    console.warn(
+      `[lld-validate] independent review skipped after error: ${formatProviderError(error)}`,
+    );
+    return { text: draftAnswer, repaired: false, inputTokens: 0, outputTokens: 0 };
+  }
 }
 
 async function* streamFastSingleCall(options: SolveOptions): AsyncGenerator<StreamSolveEvent> {
@@ -641,76 +1957,127 @@ async function* streamFastSingleCall(options: SolveOptions): AsyncGenerator<Stre
   const config = getAiConfig();
   const isShot = Boolean(options.imageBase64) && !options.questionText?.trim();
   const question = options.questionText?.trim() || "";
+  const groundedOptions = await enrichResumeContextIfNeeded(options, question);
+  const voiceOnlyFast =
+    groundedOptions.source === "voice" &&
+    !groundedOptions.imageBase64 &&
+    !groundedOptions.interactiveHandsOn;
+  const behavioralFast =
+    Boolean(question) &&
+    !groundedOptions.imageBase64 &&
+    !groundedOptions.interactiveHandsOn &&
+    resolveEffectiveSolveInterviewRound(question, groundedOptions.conversationContext) ===
+      "behavioral";
   const prompt = selectSolveSystemPrompt({
-    interactiveHandsOn: options.interactiveHandsOn,
-    liveExperienceYears: liveExperienceYears(options),
-    mode: options.mode,
-    questionText: options.questionText,
-    imageBase64: options.imageBase64,
-    extraContext: options.extraContext,
-    companyPack: options.companyPack,
-    outputLanguage: options.outputLanguage,
-    codeLanguage: options.codeLanguage,
+    interactiveHandsOn: groundedOptions.interactiveHandsOn,
+    voiceOnlyFast: voiceOnlyFast || behavioralFast,
+    liveExperienceYears: liveExperienceYears(groundedOptions),
+    questionText: groundedOptions.questionText,
+    imageBase64: groundedOptions.imageBase64,
+    extraContext: groundedOptions.extraContext,
+    outputLanguage: groundedOptions.outputLanguage,
+    codeLanguage: groundedOptions.codeLanguage,
+    databaseLanguage: groundedOptions.databaseLanguage,
+    conversationContext: groundedOptions.conversationContext,
+    companyType: groundedOptions.companyType,
   });
-  const userContent = await buildStreamUserContent(options);
+  const userContent = await buildStreamUserContent(groundedOptions);
   const tPrep = Date.now();
-  const client = getOpenAiClient();
-  const design = looksLikeDesignQuestion(question, options.mode);
-  const maxOut = getAnswerMaxTokens(options, question);
-  const model = pickStreamModel(options, config);
-  const completion = await client.chat.completions.create({
-    model,
-    ...temperatureParams(
-      model,
-      isShot && !options.interactiveHandsOn ? 0.2 : answerTemperature(options, question),
-    ),
-    ...completionOutputParams(model, maxOut),
-    ...gpt5LiveParams(model, {
-      design,
-      quality: isQualitySolvePath(options),
-    }),
-    stream: true,
-    stream_options: { include_usage: true },
-    messages: [
-      { role: "system", content: prompt },
-      { role: "user", content: userContent },
-    ],
+  const design = looksLikeDesignQuestion(question);
+  const maxOut = getAnswerMaxTokens(groundedOptions, question);
+  const route = pickStreamModelRoute(groundedOptions, config);
+  const promptContext = promptContextFor(
+    question,
+    groundedOptions.conversationContext,
+    groundedOptions.companyType,
+  );
+  const productDsaDiscussionLuna =
+    route.interviewRound === "coding_dsa" && /luna/i.test(route.model);
+  const priority =
+    !productDsaDiscussionLuna && usePriorityTier(voiceOnlyFast || behavioralFast);
+  await logSolvePrompt({
+    label: voiceOnlyFast ? "solve-voice" : isShot ? "solve-screenshot" : "solve-stream",
+    model: route.model,
+    taskCategory: route.taskCategory,
+    maxOut,
+    system: loggedSystemPrompt(prompt, route.model, promptContext),
+    userContent,
   });
-
-  let text = "";
-  let inputTokens = 0;
-  let outputTokens = 0;
+  const sink: StreamUsageSink = {
+    text: "",
+    inputTokens: 0,
+    outputTokens: 0,
+    cachedInputTokens: 0,
+    model: route.model,
+  };
   let firstTokenAt = 0;
-
-  for await (const chunk of completion) {
-    if (chunk.usage) {
-      inputTokens = chunk.usage.prompt_tokens ?? inputTokens;
-      outputTokens = chunk.usage.completion_tokens ?? outputTokens;
-    }
-    const delta = chunk.choices[0]?.delta?.content ?? "";
-    if (!delta) continue;
+  for await (const text of streamRoutedAnswer(
+    {
+      primaryModel: route.model,
+      backupModel: route.backupModel,
+      tertiaryBackupModel: route.tertiaryBackupModel,
+      quaternaryBackupModel: route.quaternaryBackupModel,
+      withPriority: priority,
+      temperature:
+        isShot && !groundedOptions.interactiveHandsOn
+          ? 0.2
+          : answerTemperature(groundedOptions, question),
+      maxOut,
+      design,
+      quality: isQualitySolvePath(groundedOptions),
+      taskCategory: route.taskCategory,
+      interviewRound: route.interviewRound,
+      promptContext,
+      messages: [
+        { role: "system", content: prompt },
+        { role: "user", content: userContent },
+      ],
+    },
+    sink,
+  )) {
     if (!firstTokenAt) {
       firstTokenAt = Date.now();
       console.info(
-        `[solve] ttft=${firstTokenAt - t0}ms prep=${tPrep - t0}ms model=${model} shot=${isShot} maxOut=${maxOut}`,
+        `[solve] ttft=${firstTokenAt - t0}ms prep=${tPrep - t0}ms model=${sink.model} task=${route.taskCategory} tier=${priority ? "priority" : "default"} shot=${isShot} maxOut=${maxOut}`,
       );
     }
-    text += delta;
     yield { type: "delta", text, result: streamTextToResult(text) };
   }
 
-  if (!text.trim()) {
+  if (!sink.text.trim()) {
     throw new Error("AI provider returned an empty answer");
+  }
+
+  let finalText = sink.text;
+  let extraInputTokens = 0;
+  let extraOutputTokens = 0;
+  if (route.interviewRound === "lld" && question) {
+    const validated = await maybeValidateLldAnswer({
+      question,
+      draftAnswer: sink.text,
+      options: groundedOptions,
+      generatorModel: sink.model,
+      config,
+      maxOut,
+    });
+    extraInputTokens = validated.inputTokens;
+    extraOutputTokens = validated.outputTokens;
+    if (validated.repaired) {
+      finalText = validated.text;
+      yield { type: "delta", text: finalText, result: streamTextToResult(finalText) };
+    }
   }
 
   yield {
     type: "done",
-    text,
-    result: streamTextToResult(text),
-    inputTokens,
-    outputTokens,
+    text: finalText,
+    result: streamTextToResult(finalText),
+    inputTokens: sink.inputTokens + extraInputTokens,
+    outputTokens: sink.outputTokens + extraOutputTokens,
+    cachedInputTokens: sink.cachedInputTokens,
+    taskCategory: route.taskCategory,
     demo: false,
-    model,
+    model: sink.model,
   };
 }
 
@@ -730,7 +2097,7 @@ export async function* streamSolve(options: SolveOptions): AsyncGenerator<Stream
     return;
   }
 
-  // Voice-only uses the speed model; pasted text and voice+screenshot use quality.
+  // Text present (voice transcript, paste, or voice+screenshot): one multimodal/text stream.
   if (hasText) {
     yield* streamFastSingleCall(options);
     return;
@@ -742,6 +2109,97 @@ export async function* streamSolve(options: SolveOptions): AsyncGenerator<Stream
   }
 
   yield* streamFastSingleCall(options);
+}
+
+export type ForcedModelSolveResult = {
+  text: string;
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+  model: string;
+  latencyMs: number;
+};
+
+/**
+ * Benchmark-only entry point: runs ONE forced model through the exact
+ * production behavioral solve pipeline (same system prompt selection, same
+ * assembled user text, same prompt modules / token budget / provider params
+ * via `openSolveChatStream`, same streaming reader). No fallback is applied —
+ * primaryModel === backupModel — so each model's raw output is measured.
+ * The round is whatever production inference selects for the question (the
+ * benchmark reports that round per question); this entry point is never
+ * called by production request handlers.
+ */
+export async function runSolveWithForcedModel(
+  options: SolveOptions,
+  forcedModel: string,
+): Promise<ForcedModelSolveResult> {
+  const config = getAiConfig();
+  if (config.demoMode) {
+    throw new Error("OpenAI API key is not configured on the server");
+  }
+  const question = options.questionText?.trim() || "";
+  if (!question) throw new Error("runSolveWithForcedModel requires questionText");
+  const t0 = Date.now();
+  const groundedOptions = await enrichResumeContextIfNeeded(options, question);
+  const prompt = selectSolveSystemPrompt({
+    interactiveHandsOn: groundedOptions.interactiveHandsOn,
+    voiceOnlyFast: true,
+    liveExperienceYears: liveExperienceYears(groundedOptions),
+    questionText: groundedOptions.questionText,
+    imageBase64: groundedOptions.imageBase64,
+    extraContext: groundedOptions.extraContext,
+    outputLanguage: groundedOptions.outputLanguage,
+    codeLanguage: groundedOptions.codeLanguage,
+    databaseLanguage: groundedOptions.databaseLanguage,
+    conversationContext: groundedOptions.conversationContext,
+    companyType: groundedOptions.companyType,
+  });
+  const userContent = await buildStreamUserContent(groundedOptions);
+  const maxOut = getAnswerMaxTokens(groundedOptions, question);
+  const route = pickStreamModelRoute(groundedOptions, config);
+  const promptContext = promptContextFor(
+    question,
+    groundedOptions.conversationContext,
+    groundedOptions.companyType,
+  );
+  const sink: StreamUsageSink = {
+    text: "",
+    inputTokens: 0,
+    outputTokens: 0,
+    cachedInputTokens: 0,
+    model: forcedModel,
+  };
+  for await (const _text of streamRoutedAnswer(
+    {
+      primaryModel: forcedModel,
+      backupModel: forcedModel,
+      withPriority: false,
+      temperature: answerTemperature(groundedOptions, question),
+      maxOut,
+      design: looksLikeDesignQuestion(question),
+      quality: isQualitySolvePath(groundedOptions),
+      taskCategory: route.taskCategory,
+      interviewRound: route.interviewRound,
+      promptContext,
+      messages: [
+        { role: "system", content: prompt },
+        { role: "user", content: userContent },
+      ],
+    },
+    sink,
+  )) {
+    void _text;
+  }
+  if (!sink.text.trim()) throw new Error("AI provider returned an empty answer");
+  return {
+    text: sink.text,
+    inputTokens: sink.inputTokens,
+    outputTokens: sink.outputTokens,
+    cachedInputTokens: sink.cachedInputTokens,
+    model: sink.model,
+    latencyMs: Date.now() - t0,
+  };
 }
 
 export async function runSolve(

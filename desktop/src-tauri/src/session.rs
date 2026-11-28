@@ -9,11 +9,14 @@ pub struct Prefs {
     pub token: Option<String>,
     pub device_id: String,
     pub mode: String,
-    pub company_pack: String,
     #[serde(default = "default_output_language")]
     pub output_language: String,
     #[serde(default = "default_code_language")]
     pub code_language: String,
+    #[serde(default = "default_database_language")]
+    pub database_language: String,
+    #[serde(default = "default_company_type")]
+    pub company_type: String,
     #[serde(default = "default_meeting_audio_language")]
     pub meeting_audio_language: String,
     pub overlay_opacity: f32,
@@ -36,6 +39,22 @@ fn default_code_language() -> String {
     "Python".into()
 }
 
+fn default_database_language() -> String {
+    "PostgreSQL".into()
+}
+
+fn default_company_type() -> String {
+    "service".into()
+}
+
+fn normalize_company_type(value: &str) -> String {
+    match value.trim() {
+        "product" => "product".into(),
+        "service" => "service".into(),
+        _ => default_company_type(),
+    }
+}
+
 fn default_meeting_audio_language() -> String {
     "English US".into()
 }
@@ -48,10 +67,11 @@ impl Default for Prefs {
             api_url: "https://crackjob.co".into(),
             token: None,
             device_id: uuid::Uuid::new_v4().to_string(),
-            mode: "dsa".into(),
-            company_pack: "".into(),
+            mode: "auto".into(),
             output_language: "English".into(),
             code_language: "Python".into(),
+            database_language: "PostgreSQL".into(),
+            company_type: default_company_type(),
             meeting_audio_language: "English US".into(),
             overlay_opacity: 0.75,
             click_through: true,
@@ -81,6 +101,13 @@ fn normalize_api_url(url: &str) -> String {
 
 pub fn normalize_prefs(mut prefs: Prefs) -> Prefs {
   prefs.click_through = true;
+  if prefs.code_language.trim().is_empty() {
+    prefs.code_language = default_code_language();
+  }
+  if prefs.database_language.trim().is_empty() {
+    prefs.database_language = default_database_language();
+  }
+  prefs.company_type = normalize_company_type(&prefs.company_type);
   prefs.meeting_audio_language = normalize_meeting_audio_language(&prefs.meeting_audio_language);
   prefs.api_url = normalize_api_url(&prefs.api_url);
   prefs
@@ -132,6 +159,91 @@ pub fn load_prefs(app: &AppHandle) -> Prefs {
     decrypt_prefs_secrets(normalize_prefs(
         serde_json::from_str::<Prefs>(&raw).unwrap_or_else(|_| Prefs::default()),
     ))
+}
+
+fn usable_system_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            !v4.is_loopback()
+                && !v4.is_unspecified()
+                && !v4.is_link_local()
+                && !v4.is_broadcast()
+        }
+        std::net::IpAddr::V6(v6) => {
+            !v6.is_loopback() && !v6.is_unspecified() && !v6.is_unicast_link_local()
+        }
+    }
+}
+
+fn ip_pick_rank(ip: std::net::IpAddr) -> u8 {
+    match ip {
+        std::net::IpAddr::V4(v4) if v4.is_private() => 0,
+        std::net::IpAddr::V4(_) => 1,
+        std::net::IpAddr::V6(_) => 2,
+    }
+}
+
+fn best_from_interfaces() -> Option<String> {
+    let ifaces = if_addrs::get_if_addrs().ok()?;
+    let mut best: Option<(u8, std::net::IpAddr)> = None;
+    for iface in ifaces {
+        if iface.is_loopback() {
+            continue;
+        }
+        let ip = iface.addr.ip();
+        if !usable_system_ip(ip) {
+            continue;
+        }
+        let rank = ip_pick_rank(ip);
+        let replace = best.as_ref().map_or(true, |(best_rank, _)| rank < *best_rank);
+        if replace {
+            best = Some((rank, ip));
+        }
+    }
+    best.map(|(_, ip)| ip.to_string())
+}
+
+/// Machine LAN / routed address — never loopback (::1 / 127.0.0.1).
+pub fn system_ip_address() -> Option<String> {
+    use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+
+    if let Some(ip) = best_from_interfaces() {
+        return Some(ip);
+    }
+
+    if let Ok(ip) = local_ip_address::local_ip() {
+        if usable_system_ip(ip) {
+            return Some(ip.to_string());
+        }
+    }
+
+    fn probe_v4(peer: &str) -> Option<Ipv4Addr> {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+        socket.connect(peer).ok()?;
+        match socket.local_addr().ok()?.ip() {
+            IpAddr::V4(v4) if usable_system_ip(IpAddr::V4(v4)) => Some(v4),
+            _ => None,
+        }
+    }
+
+    probe_v4("8.8.8.8:80")
+        .or_else(|| probe_v4("1.1.1.1:80"))
+        .map(|v4| v4.to_string())
+}
+
+#[cfg(test)]
+mod ip_tests {
+    use super::system_ip_address;
+
+    #[test]
+    fn system_ip_is_usable_lan() {
+        let ip = system_ip_address();
+        eprintln!("system_ip_address={ip:?}");
+        assert!(ip.is_some(), "expected a non-loopback interface IP");
+        let ip = ip.unwrap();
+        assert!(!ip.starts_with("127."));
+        assert_ne!(ip, "::1");
+    }
 }
 
 pub fn save_prefs(app: &AppHandle, prefs: &Prefs) -> Result<(), String> {

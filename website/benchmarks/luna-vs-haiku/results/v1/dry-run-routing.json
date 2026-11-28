@@ -1,0 +1,1702 @@
+[
+  {
+    "id": "Q001",
+    "category": "Python",
+    "subCategory": "Python",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q002",
+    "category": "Python",
+    "subCategory": "Python",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q003",
+    "category": "Python",
+    "subCategory": "Python",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "95-175",
+    "lengthCategory": "technical-concept",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q004",
+    "category": "Python",
+    "subCategory": "Python",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-performance",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q005",
+    "category": "Python",
+    "subCategory": "Python",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q006",
+    "category": "Python",
+    "subCategory": "Python",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "simple_technical",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q007",
+    "category": "Python",
+    "subCategory": "Python",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "scenario_based",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "sql-concept",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q008",
+    "category": "Python",
+    "subCategory": "Python",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "95-175",
+    "lengthCategory": "technical-concept",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q009",
+    "category": "Python",
+    "subCategory": "Python",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-troubleshooting",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q010",
+    "category": "Python",
+    "subCategory": "Python",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q011",
+    "category": "Django",
+    "subCategory": "Django",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q012",
+    "category": "Django",
+    "subCategory": "Django",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q013",
+    "category": "Django",
+    "subCategory": "Django",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "production_issue",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "sql-concept",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q014",
+    "category": "Django",
+    "subCategory": "Django",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q015",
+    "category": "Django",
+    "subCategory": "Django",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "conceptual",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "sql-concept",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q016",
+    "category": "Django",
+    "subCategory": "Django",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "95-140",
+    "lengthCategory": "technical-comparison-pair",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q017",
+    "category": "Django",
+    "subCategory": "Django",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "95-175",
+    "lengthCategory": "technical-concept",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q018",
+    "category": "Django",
+    "subCategory": "Django",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "scenario_based",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-280",
+    "lengthCategory": "sql-performance",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q019",
+    "category": "FastAPI",
+    "subCategory": "FastAPI",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q020",
+    "category": "FastAPI",
+    "subCategory": "FastAPI",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q021",
+    "category": "FastAPI",
+    "subCategory": "FastAPI",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-performance",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q022",
+    "category": "FastAPI",
+    "subCategory": "FastAPI",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-235",
+    "lengthCategory": "technical-comparison",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q023",
+    "category": "FastAPI",
+    "subCategory": "FastAPI",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "production_issue",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "sql-concept",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q024",
+    "category": "Java",
+    "subCategory": "Java",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-235",
+    "lengthCategory": "technical-comparison",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q025",
+    "category": "Java",
+    "subCategory": "Java",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-performance",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q026",
+    "category": "Java",
+    "subCategory": "Java",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q027",
+    "category": "Java",
+    "subCategory": "Java",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q028",
+    "category": "Java",
+    "subCategory": "Java",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q029",
+    "category": "Java",
+    "subCategory": "Java",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "simple_technical",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "95-175",
+    "lengthCategory": "technical-concept",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q030",
+    "category": "Java",
+    "subCategory": "Java",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q031",
+    "category": "Java",
+    "subCategory": "Java",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q032",
+    "category": "Spring Boot",
+    "subCategory": "Spring Boot",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q033",
+    "category": "Spring Boot",
+    "subCategory": "Spring Boot",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "technical-concept",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q034",
+    "category": "Spring Boot",
+    "subCategory": "Spring Boot",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "80-130",
+    "lengthCategory": "technical-implementation-practical",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q035",
+    "category": "Spring Boot",
+    "subCategory": "Spring Boot",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-troubleshooting",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q036",
+    "category": "Spring Boot",
+    "subCategory": "Spring Boot",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "architecture",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q037",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "C# / .NET",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-235",
+    "lengthCategory": "technical-comparison",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q038",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "C# / .NET",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q039",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "C# / .NET",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q040",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "C# / .NET",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-235",
+    "lengthCategory": "technical-comparison",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q041",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "C# / .NET",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q042",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "C# / .NET",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-350",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q043",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "ASP.NET Core",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q044",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "ASP.NET Core",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q045",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "ASP.NET Core",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-troubleshooting",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q046",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "ASP.NET Core",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "95-175",
+    "lengthCategory": "technical-concept",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q047",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "ASP.NET Core",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-performance",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q048",
+    "category": "C# / .NET / ASP.NET Core",
+    "subCategory": "ASP.NET Core",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "technical-concept",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q049",
+    "category": "JavaScript / TypeScript / Node.js",
+    "subCategory": "JavaScript",
+    "language": "JavaScript",
+    "codeLanguageSetting": "JavaScript",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q050",
+    "category": "JavaScript / TypeScript / Node.js",
+    "subCategory": "JavaScript",
+    "language": "JavaScript",
+    "codeLanguageSetting": "JavaScript",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q051",
+    "category": "JavaScript / TypeScript / Node.js",
+    "subCategory": "TypeScript",
+    "language": "TypeScript",
+    "codeLanguageSetting": "TypeScript",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q052",
+    "category": "JavaScript / TypeScript / Node.js",
+    "subCategory": "TypeScript",
+    "language": "TypeScript",
+    "codeLanguageSetting": "TypeScript",
+    "questionType": "simple_technical",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-235",
+    "lengthCategory": "technical-comparison",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q053",
+    "category": "JavaScript / TypeScript / Node.js",
+    "subCategory": "TypeScript",
+    "language": "TypeScript",
+    "codeLanguageSetting": "TypeScript",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q054",
+    "category": "JavaScript / TypeScript / Node.js",
+    "subCategory": "Node.js",
+    "language": "TypeScript",
+    "codeLanguageSetting": "TypeScript",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-235",
+    "lengthCategory": "technical-comparison",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q055",
+    "category": "JavaScript / TypeScript / Node.js",
+    "subCategory": "Node.js",
+    "language": "TypeScript",
+    "codeLanguageSetting": "TypeScript",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q056",
+    "category": "JavaScript / TypeScript / Node.js",
+    "subCategory": "Node.js",
+    "language": "TypeScript",
+    "codeLanguageSetting": "TypeScript",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-140",
+    "lengthCategory": "technical-comparison-pair",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q057",
+    "category": "PHP",
+    "subCategory": "PHP",
+    "language": "PHP",
+    "codeLanguageSetting": "PHP",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q058",
+    "category": "PHP",
+    "subCategory": "PHP",
+    "language": "PHP",
+    "codeLanguageSetting": "PHP",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-troubleshooting",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q059",
+    "category": "PHP",
+    "subCategory": "PHP",
+    "language": "PHP",
+    "codeLanguageSetting": "PHP",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q060",
+    "category": "PHP",
+    "subCategory": "PHP",
+    "language": "PHP",
+    "codeLanguageSetting": "PHP",
+    "questionType": "scenario_based",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "sql-concept",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q061",
+    "category": "Go",
+    "subCategory": "Go",
+    "language": "Go",
+    "codeLanguageSetting": "Go",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-235",
+    "lengthCategory": "technical-comparison",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q062",
+    "category": "Go",
+    "subCategory": "Go",
+    "language": "Go",
+    "codeLanguageSetting": "Go",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q063",
+    "category": "Go",
+    "subCategory": "Go",
+    "language": "Go",
+    "codeLanguageSetting": "Go",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "95-175",
+    "lengthCategory": "technical-concept",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q064",
+    "category": "Go",
+    "subCategory": "Go",
+    "language": "Go",
+    "codeLanguageSetting": "Go",
+    "questionType": "simple_technical",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-troubleshooting",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q065",
+    "category": "C / C++",
+    "subCategory": "C / C++",
+    "language": "C++",
+    "codeLanguageSetting": "C++",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-350",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q066",
+    "category": "C / C++",
+    "subCategory": "C / C++",
+    "language": "C++",
+    "codeLanguageSetting": "C++",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-350",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q067",
+    "category": "C / C++",
+    "subCategory": "C / C++",
+    "language": "C++",
+    "codeLanguageSetting": "C++",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-troubleshooting",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q068",
+    "category": "SQL and Database Concepts",
+    "subCategory": "SQL and Databases",
+    "language": "SQL",
+    "codeLanguageSetting": "Python",
+    "questionType": "internal_working",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "sql-concept",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q069",
+    "category": "SQL and Database Concepts",
+    "subCategory": "SQL and Databases",
+    "language": "SQL",
+    "codeLanguageSetting": "Python",
+    "questionType": "internal_working",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "sql-concept",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q070",
+    "category": "SQL and Database Concepts",
+    "subCategory": "SQL and Databases",
+    "language": "SQL",
+    "codeLanguageSetting": "Python",
+    "questionType": "internal_working",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "sql-concept",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q071",
+    "category": "SQL and Database Concepts",
+    "subCategory": "SQL and Databases",
+    "language": "SQL",
+    "codeLanguageSetting": "Python",
+    "questionType": "production_issue",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-210",
+    "lengthCategory": "sql-debug",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q072",
+    "category": "SQL and Database Concepts",
+    "subCategory": "SQL and Databases",
+    "language": "SQL",
+    "codeLanguageSetting": "Python",
+    "questionType": "conceptual",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-210",
+    "lengthCategory": "sql-query",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q073",
+    "category": "SQL and Database Concepts",
+    "subCategory": "SQL and Databases",
+    "language": "SQL",
+    "codeLanguageSetting": "Python",
+    "questionType": "scenario_based",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "sql-concept",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q074",
+    "category": "SQL and Database Concepts",
+    "subCategory": "SQL and Databases",
+    "language": "SQL",
+    "codeLanguageSetting": "Python",
+    "questionType": "production_issue",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-280",
+    "lengthCategory": "sql-complex",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q075",
+    "category": "SQL and Database Concepts",
+    "subCategory": "SQL and Databases",
+    "language": "SQL",
+    "codeLanguageSetting": "Python",
+    "questionType": "scenario_based",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "95-175",
+    "lengthCategory": "sql-concept",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q076",
+    "category": "SQL and Database Concepts",
+    "subCategory": "SQL and Databases",
+    "language": "SQL",
+    "codeLanguageSetting": "Python",
+    "questionType": "architecture",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "115-210",
+    "lengthCategory": "sql-comparison",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q077",
+    "category": "SQL and Database Concepts",
+    "subCategory": "SQL and Databases",
+    "language": "SQL",
+    "codeLanguageSetting": "Python",
+    "questionType": "conceptual",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-210",
+    "lengthCategory": "sql-query",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q078",
+    "category": "OOP and Design Patterns",
+    "subCategory": "OOP and Design Patterns",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "95-175",
+    "lengthCategory": "technical-concept",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q079",
+    "category": "OOP and Design Patterns",
+    "subCategory": "OOP and Design Patterns",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q080",
+    "category": "OOP and Design Patterns",
+    "subCategory": "OOP and Design Patterns",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-235",
+    "lengthCategory": "technical-comparison",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q081",
+    "category": "OOP and Design Patterns",
+    "subCategory": "OOP and Design Patterns",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "simple_technical",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "70-140",
+    "lengthCategory": "technical-why-used",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q082",
+    "category": "OOP and Design Patterns",
+    "subCategory": "OOP and Design Patterns",
+    "language": "C#",
+    "codeLanguageSetting": "C#",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-235",
+    "lengthCategory": "technical-comparison",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q083",
+    "category": "REST APIs and Microservices",
+    "subCategory": "REST APIs",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "80-130",
+    "lengthCategory": "technical-implementation-practical",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q084",
+    "category": "REST APIs and Microservices",
+    "subCategory": "REST APIs",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "conceptual",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q085",
+    "category": "REST APIs and Microservices",
+    "subCategory": "Microservices",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "architecture",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-350",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q086",
+    "category": "REST APIs and Microservices",
+    "subCategory": "Microservices",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-performance",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q087",
+    "category": "REST APIs and Microservices",
+    "subCategory": "Microservices",
+    "language": "Go",
+    "codeLanguageSetting": "Go",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-235",
+    "lengthCategory": "technical-comparison",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q088",
+    "category": "Redis, Celery, RabbitMQ and Kafka",
+    "subCategory": "Redis",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "production_issue",
+    "detectedRound": "sql_database",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-280",
+    "lengthCategory": "sql-complex",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q089",
+    "category": "Redis, Celery, RabbitMQ and Kafka",
+    "subCategory": "Redis",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-350",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q090",
+    "category": "Redis, Celery, RabbitMQ and Kafka",
+    "subCategory": "Celery",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q091",
+    "category": "Redis, Celery, RabbitMQ and Kafka",
+    "subCategory": "RabbitMQ",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q092",
+    "category": "Redis, Celery, RabbitMQ and Kafka",
+    "subCategory": "Kafka",
+    "language": "Java",
+    "codeLanguageSetting": "Java",
+    "questionType": "internal_working",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-350",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "luna",
+      "B": "haiku"
+    }
+  },
+  {
+    "id": "Q093",
+    "category": "Backend Architecture, Security and Performance",
+    "subCategory": "Backend Architecture",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "architecture",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-235",
+    "lengthCategory": "technical-comparison",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q094",
+    "category": "Backend Architecture, Security and Performance",
+    "subCategory": "Backend Architecture",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "architecture",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q095",
+    "category": "Backend Architecture, Security and Performance",
+    "subCategory": "Backend Architecture",
+    "language": "Go",
+    "codeLanguageSetting": "Go",
+    "questionType": "architecture",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-350",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q096",
+    "category": "Backend Architecture, Security and Performance",
+    "subCategory": "Backend Architecture",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "architecture",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": false,
+    "targetWords": "140-280",
+    "lengthCategory": "technical-performance",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q097",
+    "category": "Backend Architecture, Security and Performance",
+    "subCategory": "Security and Performance",
+    "language": "TypeScript",
+    "codeLanguageSetting": "TypeScript",
+    "questionType": "architecture",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-350",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q098",
+    "category": "Backend Architecture, Security and Performance",
+    "subCategory": "Security and Performance",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "scenario_based",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "105-175",
+    "lengthCategory": "technical-mechanism",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q099",
+    "category": "Backend Architecture, Security and Performance",
+    "subCategory": "Security and Performance",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "production_issue",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "95-175",
+    "lengthCategory": "technical-concept",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  },
+  {
+    "id": "Q100",
+    "category": "Backend Architecture, Security and Performance",
+    "subCategory": "Security and Performance",
+    "language": "Python",
+    "codeLanguageSetting": "Python",
+    "questionType": "architecture",
+    "detectedRound": "technical_screening",
+    "maxOutputTokens": 2400,
+    "exampleFenceRequired": true,
+    "targetWords": "140-350",
+    "lengthCategory": "technical-complex",
+    "blindOrder": {
+      "A": "haiku",
+      "B": "luna"
+    }
+  }
+]

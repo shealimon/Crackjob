@@ -11,6 +11,7 @@ import {
   sessionTokenCookieOptions,
   useSecureAuthCookies,
 } from "@/lib/session-cookie";
+import { istWallClockDate } from "@/lib/ist-now";
 import { displayNameFromProfile, ensureUserBundle } from "@/lib/user-bundle";
 
 class EmailNotVerifiedError extends CredentialsSignin {
@@ -180,7 +181,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (!emailVerified) {
         await prisma.user.update({
           where: { id: user.id },
-          data: { emailVerified: new Date() },
+          data: { emailVerified: istWallClockDate() },
         });
       }
     },

@@ -1,0 +1,177 @@
+{
+  "core": [
+    {
+      "id": "CL-01",
+      "question": "How do you handle a client who disagrees with your proposed solution?",
+      "productionRound": "client",
+      "effectiveRound": "client",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "client-disagreement",
+      "words": "140-280",
+      "hasClientBlock": true,
+      "hasProfile": true,
+      "hasClientGrounding": true,
+      "promptSha256": "ad08ebdbdd87"
+    },
+    {
+      "id": "CL-02",
+      "question": "What would you do if the client's expectations were technically infeasible?",
+      "productionRound": "client",
+      "effectiveRound": "client",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "client-direct",
+      "words": "45-105",
+      "hasClientBlock": true,
+      "hasProfile": true,
+      "hasClientGrounding": true,
+      "promptSha256": "3cf082c99e03"
+    },
+    {
+      "id": "CL-03",
+      "question": "The client wants a feature delivered in two days, but your estimate is one week. What would you do?",
+      "productionRound": "client",
+      "effectiveRound": "client",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "client-scenario",
+      "words": "140-245",
+      "hasClientBlock": true,
+      "hasProfile": true,
+      "hasClientGrounding": true,
+      "promptSha256": "d7a4bb06acde"
+    },
+    {
+      "id": "CL-04",
+      "question": "How will you keep the client updated on progress?",
+      "productionRound": "client",
+      "effectiveRound": "client",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "client-communication",
+      "words": "105-210",
+      "hasClientBlock": true,
+      "hasProfile": true,
+      "hasClientGrounding": true,
+      "promptSha256": "6a8c935f8b6b"
+    },
+    {
+      "id": "CL-05",
+      "question": "How do you respond when a client asks for additional work that sits outside the agreed scope?",
+      "productionRound": "client",
+      "effectiveRound": "client",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "client-scenario",
+      "words": "140-245",
+      "hasClientBlock": true,
+      "hasProfile": true,
+      "hasClientGrounding": true,
+      "promptSha256": "b6c580e460e7"
+    },
+    {
+      "id": "CL-06",
+      "question": "How do you agree acceptance criteria with a client before work starts?",
+      "productionRound": "client",
+      "effectiveRound": "client",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "client-direct",
+      "words": "45-105",
+      "hasClientBlock": true,
+      "hasProfile": true,
+      "hasClientGrounding": true,
+      "promptSha256": "a64aede72111"
+    },
+    {
+      "id": "CL-07",
+      "question": "When a client concern is bigger than what you can resolve yourself, how do you escalate it and what do you tell the client?",
+      "productionRound": "client",
+      "effectiveRound": "client",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "client-direct",
+      "words": "45-105",
+      "hasClientBlock": true,
+      "hasProfile": true,
+      "hasClientGrounding": true,
+      "promptSha256": "bd337679b3b7"
+    },
+    {
+      "id": "CL-08",
+      "question": "A client asks you to promise a date before the work is understood. What do you say?",
+      "productionRound": "client",
+      "effectiveRound": "client",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "client-scenario",
+      "words": "140-245",
+      "hasClientBlock": true,
+      "hasProfile": true,
+      "hasClientGrounding": true,
+      "promptSha256": "564abd49ea88"
+    },
+    {
+      "id": "CL-09",
+      "question": "How do you run a client meeting so both sides leave with the same next step?",
+      "productionRound": "client",
+      "effectiveRound": "client",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "client-direct",
+      "words": "45-105",
+      "hasClientBlock": true,
+      "hasProfile": true,
+      "hasClientGrounding": true,
+      "promptSha256": "ad82395ff98c"
+    },
+    {
+      "id": "CL-10",
+      "question": "After a client raises a concern, how do you follow up so they can see it was handled?",
+      "productionRound": "client",
+      "effectiveRound": "client",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "client-direct",
+      "words": "45-105",
+      "hasClientBlock": true,
+      "hasProfile": true,
+      "hasClientGrounding": true,
+      "promptSha256": "5cf5e8c8e291"
+    }
+  ],
+  "experience": {
+    "years": 8,
+    "band": "senior",
+    "source": "resume_explicit"
+  },
+  "adapt": [
+    {
+      "id": "early",
+      "resolved": {
+        "years": 2,
+        "band": "early",
+        "source": "resume_explicit"
+      },
+      "expectedBand": "early"
+    },
+    {
+      "id": "mid",
+      "resolved": {
+        "years": 5,
+        "band": "mid",
+        "source": "resume_explicit"
+      },
+      "expectedBand": "mid"
+    },
+    {
+      "id": "senior",
+      "resolved": {
+        "years": 8,
+        "band": "senior",
+        "source": "resume_explicit"
+      },
+      "expectedBand": "senior"
+    },
+    {
+      "id": "manager",
+      "resolved": {
+        "years": 14,
+        "band": "staff",
+        "source": "resume_explicit"
+      },
+      "expectedBand": "staff"
+    }
+  ]
+}

@@ -96,7 +96,7 @@ export function useWindowHotkeys(handlers: HotkeyHandlers) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isModKey(event) || event.altKey) return;
 
-      const { onCapture, onSolve, onToggle, onReset, onHistory } = handlersRef.current;
+      const { onSolve, onToggle, onReset, onHistory } = handlersRef.current;
 
       // Ctrl+Shift+Arrows (scroll) are handled by the global shortcut plugin so
       // they work when focus is outside the app. Skip here to avoid double-scroll.
@@ -117,9 +117,10 @@ export function useWindowHotkeys(handlers: HotkeyHandlers) {
       }
 
       if (isKeyH(event) && !event.shiftKey) {
+        // Global Ctrl+H (Rust) owns capture — calling onCapture here too ran two
+        // full captures back-to-back when Crack was focused (~3s until flash).
         event.preventDefault();
         event.stopPropagation();
-        if (!event.repeat) onCapture?.();
       } else if (isKeyB(event) && !event.shiftKey) {
         event.preventDefault();
         event.stopPropagation();

@@ -1,12 +1,23 @@
 /** Split answer text into short speakable visual chunks for live interview reading. */
 
-export type SpeakingChunkKind = "prose" | "bullet" | "example" | "followup" | "gap" | "section";
+export type SpeakingChunkKind =
+  | "prose"
+  | "bullet"
+  | "example"
+  | "followup"
+  | "gap"
+  | "section"
+  | "table";
 
 export type SpeakingChunk = {
   kind: SpeakingChunkKind;
   text: string;
   /** Optional lead-in shown above example body (e.g. "Example") */
   label?: string;
+  /** Table only: header cells (empty when the table has no header row). */
+  header?: string[];
+  /** Table only: body rows, one array of cells per row. */
+  rows?: string[][];
 };
 
 /** Interview section label names (DSA / system design / LLD / backend). */
@@ -124,6 +135,63 @@ const SECTION_DISPLAY: Record<string, string> = {
   "key differences": "KEY DIFFERENCES",
 };
 
+/** "Step 2: Optimized / Brute Force Code" — a numbered step heading, whatever its word count. */
+const STEP_HEADING_LABEL = /^step\s+\d+\s*[:.–—-]\s*\S/i;
+
+/** Service DSA Step 2 generic heading before the approach-specific label (overlay merges the pair). */
+const STEP2_CODE_HEADING = /^STEP 2:\s*OPTIMIZED\s*\/\s*BRUTE FORCE CODE$/i;
+const APPROACH_TYPE_HEADING = /^APPROACH TYPE:\s*.+$/i;
+const STEP2_APPROACH_MERGED = /^STEP 2:\s*APPROACH TYPE:\s*.+$/i;
+
+function titleCaseWords(text: string): string {
+  return text
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.replace(/^\w/, (c) => c.toUpperCase()))
+    .join(" ");
+}
+
+/** One overlay heading: "Step 2: Approach Type: Optimized Solution" (from the approach label line). */
+function mergeStep2ApproachSectionLabel(approachLabel: string): string {
+  const rest = approachLabel.replace(/^APPROACH TYPE:\s*/i, "").trim();
+  return normalizeSectionLabel(`Step 2: Approach Type: ${titleCaseWords(rest)}`);
+}
+
+/** Drop the redundant Step-2 + Approach-Type pair; prefix lone approach labels with Step 2. */
+function mergeStep2ApproachHeadings(chunks: SpeakingChunk[]): SpeakingChunk[] {
+  const out: SpeakingChunk[] = [];
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i];
+    if (chunk.kind !== "section" || !chunk.label) {
+      out.push(chunk);
+      continue;
+    }
+    if (STEP2_APPROACH_MERGED.test(chunk.label)) {
+      out.push(chunk);
+      continue;
+    }
+    if (STEP2_CODE_HEADING.test(chunk.label)) {
+      let j = i + 1;
+      while (j < chunks.length && chunks[j].kind === "gap") j += 1;
+      const next = chunks[j];
+      if (next?.kind === "section" && next.label && APPROACH_TYPE_HEADING.test(next.label)) {
+        const merged = mergeStep2ApproachSectionLabel(next.label);
+        out.push({ kind: "section", text: merged, label: merged });
+        i = j;
+        continue;
+      }
+    }
+    if (APPROACH_TYPE_HEADING.test(chunk.label)) {
+      const merged = mergeStep2ApproachSectionLabel(chunk.label);
+      out.push({ kind: "section", text: merged, label: merged });
+      continue;
+    }
+    out.push(chunk);
+  }
+  return out;
+}
+
 /** Detect comparison / topic headings the model puts on their own line (TCP, List, REST…). */
 function detectTopicHeading(line: string): string | null {
   const trimmed = line.trim();
@@ -133,6 +201,7 @@ function detectTopicHeading(line: string): string | null {
   if (boldOnly) {
     const label = boldOnly[1].replace(/\s+/g, " ").trim();
     if (label && wordCount(label) <= 6) return label;
+    if (label.length <= 72 && STEP_HEADING_LABEL.test(label)) return label;
   }
 
   const mdHeading = trimmed.match(/^#{1,6}\s+(.+?)\s*:?\s*$/);
@@ -196,6 +265,54 @@ function wordCount(text: string) {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
 
+function stripBulletPrefix(line: string) {
+  return line.trim().replace(/^[-•*]\s+/, "").trim();
+}
+
+/** True when a "- " line is a real list/step, not a speakable sentence the model wrongly bulleted. */
+function isListStyleBullet(rawLine: string): boolean {
+  const trimmed = rawLine.trim();
+  if (!/^[-•*]\s+/.test(trimmed)) return false;
+  const t = stripBulletPrefix(trimmed);
+  if (/^(step\s*\d+|first|second|third|fourth|finally|then|next)\b/i.test(t)) return true;
+  if (/^(approach|complexity|edge cases?|trade[- ]?offs?|testing|optimization)\s*:/i.test(t)) {
+    return true;
+  }
+  if (
+    /^(I['']m|I am|I['']d|I will|I have|I work|I worked|Currently|So,|Well,|My |After |Before |Now |The )/i.test(
+      t,
+    )
+  ) {
+    return false;
+  }
+  if (wordCount(t) >= 14) return false;
+  if (/[.!?]["']?$/.test(t) && wordCount(t) >= 6) return false;
+  return wordCount(t) <= 8;
+}
+
+/** Model narration the candidate must not say. Reading it aloud gets them rejected. */
+function isUnspeakableLead(sentence: string): boolean {
+  const s = sentence.trim();
+  if (!s) return false;
+  if (/^(?:so )?(?:the|this) question (?:is|was|asks|says|means)\b/i.test(s)) return true;
+  if (/^(?:they(?:'re| are)|what they(?:'re| are)) asking\b/i.test(s)) return true;
+  if (/^i(?:'ll| will| am going to) answer (?:that|this|it)\b/i.test(s)) return true;
+  return false;
+}
+
+/** Drop a leading "The question is… I'll answer that." The first kept sentence is the answer. */
+export function stripUnspeakableLead(text: string): string {
+  const fenceAt = text.indexOf("```");
+  const head = fenceAt === -1 ? text : text.slice(0, fenceAt);
+  const tail = fenceAt === -1 ? "" : text.slice(fenceAt);
+  const sentences = splitSentences(head);
+  let index = 0;
+  while (index < sentences.length && isUnspeakableLead(sentences[index] ?? "")) index += 1;
+  if (index === 0) return text;
+  const kept = sentences.slice(index).join(" ").trim();
+  return [kept, tail.trim()].filter(Boolean).join("\n\n");
+}
+
 function splitSentences(text: string): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
@@ -244,8 +361,8 @@ function chunkSentences(sentences: string[]): string[] {
     buf.push(sentence);
     words += w;
 
-    // Prefer ending a beat after a natural close when we already have enough
-    if (words >= 12 && buf.length >= 1 && /[.!?]["']?$/.test(sentence)) {
+    // One sentence per glance. Joining sentences turns the answer into a paragraph to read.
+    if (/[.!?]["']?$/.test(sentence)) {
       flush();
     }
   }
@@ -310,6 +427,99 @@ function expandDenseParagraph(paragraph: string): string[] {
   return chunkSentences(sentences);
 }
 
+/** Cells of one "| a | b |" row. Pipes inside `code`, escaped pipes, and "||" stay in the cell. */
+function splitTableRow(line: string): string[] {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|") && !row.endsWith("\\|") && !row.endsWith("||")) row = row.slice(0, -1);
+
+  const cells: string[] = [];
+  let cell = "";
+  let inCode = false;
+  for (let k = 0; k < row.length; k += 1) {
+    const ch = row[k];
+    if (ch === "\\" && row[k + 1] === "|") {
+      cell += "|";
+      k += 1;
+    } else if (ch === "`") {
+      inCode = !inCode;
+      cell += ch;
+    } else if (ch === "|" && !inCode && row[k + 1] === "|") {
+      cell += "||";
+      k += 1;
+    } else if (ch === "|" && !inCode) {
+      cells.push(cell.trim());
+      cell = "";
+    } else {
+      cell += ch;
+    }
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
+/** "|---|:--:|" — the rule between a table's header and its body (may still be streaming in). */
+function isTableDivider(line: string): boolean {
+  return /^\|?[\s:|-]*-[\s:|-]*$/.test(line.trim());
+}
+
+function looksLikeTableRow(line: string): boolean {
+  const trimmed = line.trim();
+  return trimmed.startsWith("|") && trimmed.indexOf("|", 1) !== -1;
+}
+
+/**
+ * Read a markdown pipe table starting at `start`. A table is two or more consecutive
+ * "| … |" lines with a divider under the header, or the same column count on every line.
+ * While streaming, a single trailing "| …" line is the first row of a table still arriving.
+ */
+function readTableAt(
+  lines: string[],
+  start: number,
+  streaming: boolean,
+): { chunk: SpeakingChunk; next: number } | null {
+  const first = lines[start]?.trim() ?? "";
+  if (!first.startsWith("|")) return null;
+
+  let end = start;
+  while (end < lines.length) {
+    const line = lines[end].trim();
+    const partialLastLine = streaming && end === lines.length - 1 && line.startsWith("|");
+    if (!looksLikeTableRow(line) && !partialLastLine) break;
+    end += 1;
+  }
+  const block = lines.slice(start, end).map((line) => line.trim());
+  // Still arriving when the table runs to the end of the text so far (a lone trailing
+  // newline does not close it; a blank line does).
+  const reachesEnd =
+    streaming && (end === lines.length || (end === lines.length - 1 && lines[end] === ""));
+  if (block.length === 0) return null;
+  if (block.length === 1 && !reachesEnd) return null;
+
+  // A row that has only just started ("|") shows nothing yet; under the header it is the divider arriving.
+  const barelyStarted = (line: string) => /^\|[\s:|-]*$/.test(line);
+  if (reachesEnd && block.length > 2 && barelyStarted(block[block.length - 1])) block.pop();
+  const hasDivider =
+    block.length >= 2 &&
+    (isTableDivider(block[1]) || (reachesEnd && block.length === 2 && barelyStarted(block[1])));
+  const rows = block.filter((_, index) => !(hasDivider && index === 1)).map(splitTableRow);
+  if (!hasDivider && !reachesEnd) {
+    const width = rows[0].length;
+    if (width < 2 || rows.some((row) => row.length !== width)) return null;
+  }
+
+  const [header, ...body] = rows;
+  return {
+    chunk: {
+      kind: "table",
+      text: rows.map((row) => row.join(" | ")).join("\n"),
+      header,
+      rows: body,
+    },
+    next: end,
+  };
+}
+
 function pushSectionHeading(chunks: SpeakingChunk[], rawLabel: string) {
   const label = normalizeSectionLabel(rawLabel);
   // Avoid duplicate consecutive headings while streaming
@@ -327,7 +537,7 @@ function pushSectionHeading(chunks: SpeakingChunk[], rawLabel: string) {
  * When streaming, the trailing incomplete line is left unsplit to reduce layout jump.
  */
 export function toSpeakingChunks(text: string, streaming = false): SpeakingChunk[] {
-  const lines = normalizeRawLines(text);
+  const lines = normalizeRawLines(stripUnspeakableLead(text));
   const chunks: SpeakingChunk[] = [];
 
   const pushPiece = (piece: string, forceExample = false) => {
@@ -345,11 +555,16 @@ export function toSpeakingChunks(text: string, streaming = false): SpeakingChunk
       return;
     }
 
-    // Default to bullets so glance-and-speak stays easy even if the model forgot "- ".
     chunks.push({
-      kind: "bullet",
-      text: trimmed.replace(/^[-•*]\s+/, "").trim(),
+      kind: "prose",
+      text: stripBulletPrefix(trimmed),
     });
+  };
+
+  const pushBullet = (rawLine: string) => {
+    const text = stripBulletPrefix(rawLine);
+    if (!text) return;
+    chunks.push({ kind: "bullet", text });
   };
 
   const pushProse = (raw: string) => {
@@ -379,10 +594,11 @@ export function toSpeakingChunks(text: string, streaming = false): SpeakingChunk
           return;
         }
         if (/^[-•*]\s+/.test(rest)) {
-          chunks.push({
-            kind: "bullet",
-            text: rest.replace(/^[-•*]\s+/, "").trim(),
-          });
+          if (isListStyleBullet(rest)) {
+            pushBullet(rest);
+          } else {
+            pushPiece(rest);
+          }
           return;
         }
         for (const piece of expandDenseParagraph(rest)) {
@@ -425,10 +641,11 @@ export function toSpeakingChunks(text: string, streaming = false): SpeakingChunk
     }
 
     if (/^[-•*]\s+/.test(trimmed)) {
-      chunks.push({
-        kind: "bullet",
-        text: trimmed.replace(/^[-•*]\s+/, "").trim(),
-      });
+      if (isListStyleBullet(trimmed)) {
+        pushBullet(trimmed);
+      } else {
+        pushPiece(trimmed);
+      }
       return;
     }
 
@@ -438,12 +655,10 @@ export function toSpeakingChunks(text: string, streaming = false): SpeakingChunk
     }
   };
 
-  // Group consecutive non-empty lines; blank lines become gaps between beats.
-  // Single newlines already act as speaking breaks (matches generation prompt).
+  // Blank lines = paragraph breaks; merge consecutive prose/narrative lines into one block.
   let i = 0;
   while (i < lines.length) {
     if (!lines[i].trim()) {
-      // Collapse runs of blank lines into at most one visual gap
       if (chunks.length && chunks[chunks.length - 1].kind !== "gap") {
         chunks.push({ kind: "gap", text: "" });
       }
@@ -451,46 +666,70 @@ export function toSpeakingChunks(text: string, streaming = false): SpeakingChunk
       continue;
     }
 
+    const table = readTableAt(lines, i, streaming);
+    if (table) {
+      chunks.push(table.chunk);
+      i = table.next;
+      continue;
+    }
+
     const line = lines[i];
+    const trimmedLine = line.trim();
     const isLastLine = i === lines.length - 1;
-    const leaveUnsplit = streaming && isLastLine && !/[.!?…]["']?\s*$/.test(line.trim());
+    const leaveUnsplit =
+      streaming && isLastLine && !/[.!?…]["']?\s*$/.test(trimmedLine);
+
+    if (/^[-•*]\s+/.test(trimmedLine) && isListStyleBullet(trimmedLine)) {
+      pushBullet(trimmedLine);
+      i += 1;
+      continue;
+    }
+
+    const headingOnly = trimmedLine.match(SECTION_HEADING_ONLY);
+    const topicOnly = headingOnly ? null : detectTopicHeading(trimmedLine);
+    if (headingOnly || topicOnly) {
+      if (leaveUnsplit) {
+        if (headingOnly) pushSectionHeading(chunks, headingOnly[1]);
+        else if (topicOnly) pushSectionHeading(chunks, topicOnly);
+        i += 1;
+        continue;
+      }
+      pushProse(line);
+      i += 1;
+      continue;
+    }
 
     if (leaveUnsplit) {
-      // Trailing incomplete stream token — show as-is without reflow
-      const trimmed = line.trim();
-      if (trimmed) {
-        const heading = trimmed.match(SECTION_HEADING_ONLY);
-        const topic = heading ? null : detectTopicHeading(trimmed);
-        if (heading) {
-          pushSectionHeading(chunks, heading[1]);
-        } else if (topic) {
-          pushSectionHeading(chunks, topic);
-        } else if (/^[-•*]\s+/.test(trimmed)) {
-          chunks.push({
-            kind: "bullet",
-            text: trimmed.replace(/^[-•*]\s+/, "").trim(),
-          });
-        } else if (isExampleParagraph(trimmed)) {
-          const { label, body } = stripExampleLabel(trimmed);
-          chunks.push({ kind: "example", text: body, label });
-        } else {
-          chunks.push({
-            kind: "bullet",
-            text: trimmed.replace(/^[-•*]\s+/, "").trim(),
-          });
-        }
+      if (isExampleParagraph(trimmedLine)) {
+        const { label, body } = stripExampleLabel(trimmedLine);
+        chunks.push({ kind: "example", text: body, label });
+      } else {
+        chunks.push({
+          kind: "prose",
+          text: stripBulletPrefix(trimmedLine),
+        });
       }
       i += 1;
       continue;
     }
 
-    pushProse(line);
-    i += 1;
+    const proseParts: string[] = [];
+    while (i < lines.length && lines[i].trim()) {
+      const t = lines[i].trim();
+      if (/^[-•*]\s+/.test(t) && isListStyleBullet(t)) break;
+      if (t.match(SECTION_HEADING_ONLY) || detectTopicHeading(t)) break;
+      if (proseParts.length && readTableAt(lines, i, streaming)) break;
+      proseParts.push(stripBulletPrefix(t));
+      i += 1;
+    }
+    if (proseParts.length) {
+      pushProse(proseParts.join(" "));
+    }
   }
 
   // Drop leading/trailing gaps
   while (chunks.length && chunks[0].kind === "gap") chunks.shift();
   while (chunks.length && chunks[chunks.length - 1].kind === "gap") chunks.pop();
 
-  return chunks;
+  return mergeStep2ApproachHeadings(chunks);
 }

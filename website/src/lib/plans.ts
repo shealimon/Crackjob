@@ -1,3 +1,5 @@
+import { istWallClockDate } from "@/lib/ist-now";
+
 /** free forever explore; paid full access */
 export const SUBSCRIPTION_PLANS = ["free", "month_1", "month_3", "year"] as const;
 export type SubscriptionPlan = (typeof SUBSCRIPTION_PLANS)[number];
@@ -62,7 +64,10 @@ export function planLabel(plan: string): string {
   }
 }
 
-export function endsAtForPlan(plan: SubscriptionPlan, from = new Date()): Date | null {
+export function endsAtForPlan(
+  plan: SubscriptionPlan,
+  from: Date = istWallClockDate(),
+): Date | null {
   if (plan === "free") return null;
   const end = new Date(from);
   if (plan === "month_1") {

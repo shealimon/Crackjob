@@ -1,11 +1,15 @@
 import { z } from "zod";
 import { requireUser } from "@/lib/api-auth";
-import { json, optionsCors } from "@/lib/http";
+import { json, ndjsonStream, optionsCors } from "@/lib/http";
 import {
   listInterviewQuestions,
   listInterviewQuestionsPage,
+  streamInterviewQuestionsPage,
   upsertInterviewDayFiles,
 } from "@/lib/interview-questions";
+
+/** Luna polish can run per unsynced day on POST — allow multi-day batches. */
+export const maxDuration = 120;
 
 const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
@@ -52,6 +56,19 @@ export async function GET(request: Request) {
 
   // Website dashboard: page-based list with questions text only.
   if (parsed.data.page != null || parsed.data.pageSize != null) {
+    const stream = url.searchParams.get("stream") === "1";
+    if (stream) {
+      return ndjsonStream(async (send) => {
+        await streamInterviewQuestionsPage(
+          authed.userId,
+          {
+            page: parsed.data.page,
+            pageSize: parsed.data.pageSize,
+          },
+          (event) => send(event),
+        );
+      });
+    }
     const result = await listInterviewQuestionsPage(authed.userId, {
       page: parsed.data.page,
       pageSize: parsed.data.pageSize,

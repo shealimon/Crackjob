@@ -1,0 +1,49 @@
+{
+  "luna": {
+    "count": 20,
+    "avgScore": 88.7,
+    "avgWords": 91.1,
+    "avgLatencyMs": 1556.6,
+    "avgInputTokens": 3373.2,
+    "avgOutputTokens": 111.2,
+    "avgCostUsd": null,
+    "costSamples": 0,
+    "wins": 16
+  },
+  "haiku": {
+    "count": 20,
+    "avgScore": 83.5,
+    "avgWords": 117.7,
+    "avgLatencyMs": 1663.2,
+    "avgInputTokens": 5414.3,
+    "avgOutputTokens": 213.8,
+    "avgCostUsd": null,
+    "costSamples": 0,
+    "wins": 4
+  },
+  "ties": 0,
+  "lunaBetter": [
+    "HR-02",
+    "HR-04",
+    "HR-06",
+    "HR-08",
+    "HR-07",
+    "HR-09",
+    "HR-11",
+    "HR-10",
+    "HR-12",
+    "HR-13",
+    "HR-14",
+    "HR-15",
+    "HR-18",
+    "HR-16",
+    "HR-17",
+    "HR-19"
+  ],
+  "haikuBetter": [
+    "HR-03",
+    "HR-01",
+    "HR-05",
+    "HR-20"
+  ]
+}

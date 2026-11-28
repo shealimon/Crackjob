@@ -6,6 +6,7 @@ import {
   readFileSync,
   statSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,6 +27,38 @@ const downloadsDir = path.join(repoRoot, "website", "public", "downloads");
 
 function msiReleaseName(version) {
   return `CrackJobSetup-x64-${version}.msi`;
+}
+
+const websiteConstantsPath = path.join(
+  repoRoot,
+  "website",
+  "src",
+  "lib",
+  "constants.ts",
+);
+
+const WINDOWS_DOWNLOAD_FILENAME_RE =
+  /export const WINDOWS_APP_DOWNLOAD_FILENAME\s*=\s*"([^"]+)"\s*;/;
+
+function syncWebsiteDownloadFilename(version) {
+  const filename = msiReleaseName(version);
+  const expectedLine = `export const WINDOWS_APP_DOWNLOAD_FILENAME = "${filename}";`;
+  let content = readFileSync(websiteConstantsPath, "utf8");
+  const current = WINDOWS_DOWNLOAD_FILENAME_RE.exec(content);
+  if (current?.[1] === filename) {
+    console.log(`Website download filename already ${filename}`);
+    return;
+  }
+  if (!current) {
+    throw new Error(
+      "Could not find WINDOWS_APP_DOWNLOAD_FILENAME in website/src/lib/constants.ts",
+    );
+  }
+  const next = content.replace(WINDOWS_DOWNLOAD_FILENAME_RE, expectedLine);
+  writeFileSync(websiteConstantsPath, next);
+  console.log(
+    `Website download filename: ${current[1]} → ${filename}`,
+  );
 }
 
 function candidateMsiDirs() {
@@ -112,6 +145,8 @@ for (const name of readdirSync(downloadsDir)) {
     }
   }
 }
+
+syncWebsiteDownloadFilename(version);
 
 console.log(`MSI released as: ${destMsi}`);
 console.log(`Website download: ${downloadMsi}`);

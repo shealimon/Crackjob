@@ -2,11 +2,13 @@ import { prisma } from "@/lib/prisma";
 import { newToken, sha256 } from "@/lib/hash";
 import { getAccessSnapshot } from "@/lib/access";
 import { displayNameFromProfile } from "@/lib/user-bundle";
+import { istWallClockDate } from "@/lib/ist-now";
 
 export async function createDesktopSession(options: {
   userId: string;
   deviceId?: string;
   platform?: string;
+  ipAddress?: string;
 }) {
   const sessionToken = newToken();
   const tokenHash = sha256(sessionToken);
@@ -14,16 +16,19 @@ export async function createDesktopSession(options: {
     options.deviceId ? ` · ${options.deviceId.slice(0, 8)}` : ""
   }`;
 
+  const revokedAt = istWallClockDate();
+
   await prisma.$transaction(async (tx) => {
     await tx.desktopSession.updateMany({
       where: { userId: options.userId, revokedAt: null },
-      data: { revokedAt: new Date() },
+      data: { revokedAt },
     });
     await tx.desktopSession.create({
       data: {
         userId: options.userId,
         tokenHash,
         deviceName,
+        ipAddress: options.ipAddress?.trim() || null,
       },
     });
   });

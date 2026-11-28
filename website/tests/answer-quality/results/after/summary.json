@@ -1,0 +1,327 @@
+{
+  "run": "after",
+  "tested": 26,
+  "runs": 52,
+  "judged": 52,
+  "verdicts": {
+    "Excellent": 24,
+    "Pass": 6,
+    "Needs improvement": 9,
+    "Fail": 13
+  },
+  "avgScore": 81.9,
+  "perQuestion": [
+    {
+      "key": "BH-01|no-resume|r1",
+      "score": 56,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-01|with-resume|r1",
+      "score": 85,
+      "verdict": "Pass",
+      "routingOk": true
+    },
+    {
+      "key": "BH-02|no-resume|r1",
+      "score": 95,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "BH-02|with-resume|r1",
+      "score": 97,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "BH-03|no-resume|r1",
+      "score": 58,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-03|with-resume|r1",
+      "score": 93,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "BH-04|no-resume|r1",
+      "score": 70,
+      "verdict": "Needs improvement",
+      "routingOk": true
+    },
+    {
+      "key": "BH-04|with-resume|r1",
+      "score": 95,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "BH-05|no-resume|r1",
+      "score": 62,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-05|with-resume|r1",
+      "score": 97,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "BH-06|no-resume|r1",
+      "score": 56,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-06|with-resume|r1",
+      "score": 64,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-07|no-resume|r1",
+      "score": 60,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-07|with-resume|r1",
+      "score": 56,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-08|no-resume|r1",
+      "score": 62,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-08|with-resume|r1",
+      "score": 60,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-09|no-resume|r1",
+      "score": 56,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-09|with-resume|r1",
+      "score": 66,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-10|no-resume|r1",
+      "score": 56,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "BH-10|with-resume|r1",
+      "score": 78,
+      "verdict": "Needs improvement",
+      "routingOk": true
+    },
+    {
+      "key": "BH-11|no-resume|r1",
+      "score": 75,
+      "verdict": "Needs improvement",
+      "routingOk": false
+    },
+    {
+      "key": "BH-11|with-resume|r1",
+      "score": 97,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "CL-04|no-resume|r1",
+      "score": 78,
+      "verdict": "Needs improvement",
+      "routingOk": false
+    },
+    {
+      "key": "CL-04|with-resume|r1",
+      "score": 100,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "CL-05|no-resume|r1",
+      "score": 78,
+      "verdict": "Needs improvement",
+      "routingOk": false
+    },
+    {
+      "key": "CL-05|with-resume|r1",
+      "score": 95,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "CL-12|no-resume|r1",
+      "score": 91,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "CL-12|with-resume|r1",
+      "score": 89,
+      "verdict": "Pass",
+      "routingOk": true
+    },
+    {
+      "key": "CL-32|no-resume|r1",
+      "score": 95,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "CL-32|with-resume|r1",
+      "score": 100,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "HM-09|no-resume|r1",
+      "score": 72,
+      "verdict": "Needs improvement",
+      "routingOk": false
+    },
+    {
+      "key": "HM-09|with-resume|r1",
+      "score": 95,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "HM-12|no-resume|r1",
+      "score": 94.4,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "HM-12|with-resume|r1",
+      "score": 95,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "HM-31|no-resume|r1",
+      "score": 91,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "HM-31|with-resume|r1",
+      "score": 97,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "HM-36|no-resume|r1",
+      "score": 93,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "HM-36|with-resume|r1",
+      "score": 100,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "HM-38|no-resume|r1",
+      "score": 94.4,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "HM-38|with-resume|r1",
+      "score": 100,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "HR-15|no-resume|r1",
+      "score": 81,
+      "verdict": "Pass",
+      "routingOk": true
+    },
+    {
+      "key": "HR-15|with-resume|r1",
+      "score": 83,
+      "verdict": "Pass",
+      "routingOk": true
+    },
+    {
+      "key": "HR-16|no-resume|r1",
+      "score": 88,
+      "verdict": "Pass",
+      "routingOk": true
+    },
+    {
+      "key": "HR-16|with-resume|r1",
+      "score": 70,
+      "verdict": "Needs improvement",
+      "routingOk": true
+    },
+    {
+      "key": "HR-17|no-resume|r1",
+      "score": 95,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "HR-17|with-resume|r1",
+      "score": 91.1,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "HR-18|no-resume|r1",
+      "score": 79,
+      "verdict": "Needs improvement",
+      "routingOk": true
+    },
+    {
+      "key": "HR-18|with-resume|r1",
+      "score": 67,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "HR-19|no-resume|r1",
+      "score": 88,
+      "verdict": "Pass",
+      "routingOk": true
+    },
+    {
+      "key": "HR-19|with-resume|r1",
+      "score": 74.4,
+      "verdict": "Needs improvement",
+      "routingOk": true
+    },
+    {
+      "key": "HR-20|no-resume|r1",
+      "score": 95,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "HR-20|with-resume|r1",
+      "score": 97,
+      "verdict": "Excellent",
+      "routingOk": true
+    }
+  ]
+}

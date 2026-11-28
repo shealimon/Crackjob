@@ -1,3 +1,4 @@
+import { istWallClockDate } from "@/lib/ist-now";
 import { prisma } from "@/lib/prisma";
 
 export function displayNameFromProfile(
@@ -24,7 +25,7 @@ export async function ensureUserBundle(userId: string) {
         userId,
         plan: "free",
         status: "active",
-        startsAt: new Date(),
+        startsAt: istWallClockDate(),
         endsAt: null,
       },
       update: {},

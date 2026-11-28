@@ -2,7 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   CODE_LANGUAGE_ALIASES,
   CODE_LANGUAGES,
+  DATABASE_LANGUAGE_ALIASES,
+  DATABASE_LANGUAGES,
   DEFAULT_API_URL,
+  DEFAULT_CODE_LANGUAGE,
+  DEFAULT_DATABASE_LANGUAGE,
+  type CompanyType,
   MEETING_AUDIO_LANGUAGE_ALIASES,
   MEETING_AUDIO_LANGUAGES,
   OUTPUT_LANGUAGE_ALIASES,
@@ -24,9 +29,22 @@ function normalizeOutputLanguage(value?: string | null) {
 }
 
 function normalizeCodeLanguage(value?: string | null) {
-  if (!value) return "Python";
-  if ((CODE_LANGUAGES as readonly string[]).includes(value)) return value;
-  return CODE_LANGUAGE_ALIASES[value] ?? value;
+  const trimmed = value?.trim();
+  if (!trimmed) return DEFAULT_CODE_LANGUAGE;
+  if ((CODE_LANGUAGES as readonly string[]).includes(trimmed)) return trimmed;
+  return CODE_LANGUAGE_ALIASES[trimmed] ?? DEFAULT_CODE_LANGUAGE;
+}
+
+function normalizeDatabaseLanguage(value?: string | null) {
+  if (!value) return DEFAULT_DATABASE_LANGUAGE;
+  if ((DATABASE_LANGUAGES as readonly string[]).includes(value)) return value;
+  return DATABASE_LANGUAGE_ALIASES[value] ?? DEFAULT_DATABASE_LANGUAGE;
+}
+
+function normalizeCompanyType(value?: string | null): CompanyType {
+  if (value === "product") return "product";
+  if (value === "service") return "service";
+  return "service";
 }
 
 function resolveApiUrl(saved?: string | null) {
@@ -49,10 +67,11 @@ export function normalizePrefs(prefs: Prefs): Prefs {
     apiUrl: resolveApiUrl(prefs.apiUrl),
     token: prefs.token ?? null,
     deviceId: prefs.deviceId,
-    mode: (prefs.mode as InterviewModeId) || "dsa",
-    companyPack: prefs.companyPack || "",
+    mode: (prefs.mode as InterviewModeId) || "auto",
     outputLanguage: normalizeOutputLanguage(prefs.outputLanguage),
     codeLanguage: normalizeCodeLanguage(prefs.codeLanguage),
+    databaseLanguage: normalizeDatabaseLanguage(prefs.databaseLanguage),
+    companyType: normalizeCompanyType(prefs.companyType),
     meetingAudioLanguage: normalizeMeetingAudioLanguage(prefs.meetingAudioLanguage),
     overlayOpacity: prefs.overlayOpacity ?? 0.75,
     clickThrough: true,
@@ -72,6 +91,16 @@ export async function savePrefs(prefs: Prefs) {
   const normalized = normalizePrefs(prefs);
   const saved = await invoke<Prefs>("save_prefs", { prefs: normalized });
   return normalizePrefs(saved);
+}
+
+export async function getSystemIpAddress(): Promise<string | null> {
+  try {
+    const ip = await invoke<string>("get_system_ip_address");
+    const trimmed = typeof ip === "string" ? ip.trim() : "";
+    return trimmed || null;
+  } catch {
+    return null;
+  }
 }
 
 export async function captureScreenshot() {
@@ -119,13 +148,18 @@ export async function takeAudioChunk(minMs = 2500) {
   return invoke<AudioChunk | null>("take_audio_chunk", { minMs });
 }
 
-export async function peekAudioChunk(minMs = 500) {
-  return invoke<AudioChunk | null>("peek_audio_chunk", { minMs });
+/**
+ * `minDurationMs`: only return audio when the clip is longer than this. Otherwise
+ * the chunk comes back with an empty `audioBase64` and the real `durationMs`
+ * ("speech present, nothing new") — no WAV encode / base64 / IPC payload.
+ */
+export async function peekAudioChunk(minMs = 500, minDurationMs?: number) {
+  return invoke<AudioChunk | null>("peek_audio_chunk", { minMs, minDurationMs });
 }
 
 /** Mid-speech peek — no silence wait (live Q text while interviewer still talking). */
-export async function peekProgressAudioChunk(minMs = 1000) {
-  return invoke<AudioChunk | null>("peek_progress_audio_chunk", { minMs });
+export async function peekProgressAudioChunk(minMs = 1000, minDurationMs?: number) {
+  return invoke<AudioChunk | null>("peek_progress_audio_chunk", { minMs, minDurationMs });
 }
 
 /** Take speech now — skip silence-end wait (Ctrl+Enter before STT text appears). */
@@ -141,11 +175,14 @@ export async function setToolbarWindowExpanded(
   expanded: boolean,
   width?: number,
   center?: boolean,
+  /** Settings panel only — content-fit height; window grows upward so the overlay is not covered. */
+  height?: number,
 ) {
   return invoke<void>("set_toolbar_window_expanded", {
     expanded,
     width: width && width > 0 ? width : null,
     center: typeof center === "boolean" ? center : null,
+    height: height && height > 0 ? height : null,
   });
 }
 

@@ -5,6 +5,7 @@ import { useDashboardNav } from "@/components/dashboard/nav";
 import { PanelLoading } from "@/components/dashboard/panel-loading";
 import { BillingPanel } from "@/components/dashboard/billing-panel";
 import { OverviewPanel } from "@/components/dashboard/overview-panel";
+import { QuestionsCategoryPanel } from "@/components/dashboard/questions-category-panel";
 import { QuestionsPanel } from "@/components/dashboard/questions-panel";
 import { SettingsPanel } from "@/components/dashboard/settings-panel";
 import { UsagePanel } from "@/components/dashboard/usage-panel";
@@ -22,6 +23,17 @@ export function DashboardView() {
   // Own fetch — don't wait on /api/me.
   if (route === "/dashboard/questions") {
     return <QuestionsPanel />;
+  }
+  if (route === "/dashboard/questions-all") {
+    return (
+      <QuestionsCategoryPanel
+        title="All User Questions"
+        subtitle="Open a topic to load questions. Already loaded topics open instantly — no reload."
+        loadingLabel="Loading this topic…"
+        emptyTitle="No questions yet"
+        emptyBody="Questions from all users will show up here after the Windows app syncs."
+      />
+    );
   }
 
   if (loading) {

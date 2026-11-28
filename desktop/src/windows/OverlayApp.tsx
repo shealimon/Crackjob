@@ -19,6 +19,7 @@ import { captureInterviewHotkey, isInterviewActive, loadPrefs, requestSolve, set
 import { parseInterviewDocument } from "../lib/api";
 import type { Prefs } from "../lib/types";
 import { isGenericQuestionLabel, pickDisplayQuestion } from "../lib/interviewSpeech";
+import { stripUnspeakableLead } from "../lib/speakingChunks";
 import { scrollElement } from "../lib/scroll";
 import type { AnswerEntry, AnswerSource, OverlayPayload } from "../lib/types";
 
@@ -94,7 +95,7 @@ const DOCUMENT_ACCEPT =
 
 type ChatDocument = { name: string; text: string };
 
-type OverlayTab = "response" | "transcripts" | "history";
+type OverlayTab = "response" | "history";
 
 type FlatHistoryItem = {
   key: string;
@@ -204,7 +205,7 @@ async function copyTextToClipboard(text: string) {
   }
 }
 
-function CopyQuestionIcon({ copied }: { copied: boolean }) {
+function CopyClipIcon({ copied }: { copied: boolean }) {
   if (copied) {
     return (
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -230,9 +231,10 @@ function CopyQuestionIcon({ copied }: { copied: boolean }) {
   );
 }
 
-function CopyQuestionButton({ text }: { text: string }) {
+function CopyClipButton({ text, kind }: { text: string; kind: "question" | "answer" }) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const noun = kind === "question" ? "Question" : "Answer";
 
   useEffect(
     () => () => {
@@ -255,15 +257,15 @@ function CopyQuestionButton({ text }: { text: string }) {
     <button
       type="button"
       className={`ic-qa-copy${copied ? " is-copied" : ""}`}
-      aria-label={copied ? "Question copied" : "Copy question"}
-      title={copied ? "Copied" : "Copy question"}
+      aria-label={copied ? `${noun} copied` : `Copy ${kind}`}
+      title={copied ? "Copied" : `Copy ${kind}`}
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
         onCopy();
       }}
     >
-      <CopyQuestionIcon copied={copied} />
+      <CopyClipIcon copied={copied} />
     </button>
   );
 }
@@ -282,7 +284,7 @@ function OverlayQuestion({
       <QuestionLabel source={source ?? "voice"} interactiveHandsOn={interactiveHandsOn} />
       <div className="ic-qa-question-row">
         <p className="ic-qa-question">{text}</p>
-        {canCopyQuestion(text) ? <CopyQuestionButton text={text} /> : null}
+        {canCopyQuestion(text) ? <CopyClipButton text={text} kind="question" /> : null}
       </div>
     </div>
   );
@@ -367,14 +369,26 @@ function CodePane({
   );
 }
 
-function SolutionBody({ text, streaming = false }: { text: string; streaming?: boolean }) {
-  const segments = useMemo(() => parseSolutionSegments(text), [text]);
-  if (!segments.length) return null;
+function SolutionBody({
+  text,
+  streaming = false,
+  answerLoading = false,
+}: {
+  text: string;
+  streaming?: boolean;
+  answerLoading?: boolean;
+}) {
+  const spoken = useMemo(() => stripUnspeakableLead(text), [text]);
+  const segments = useMemo(() => parseSolutionSegments(spoken), [spoken]);
+  const waiting = answerLoading || (streaming && !spoken.trim());
+
+  const canCopy = spoken.trim().length > 0;
 
   return (
     <div className="ic-qa-block">
-      <AnswerLabel />
-      <div className="ic-qa-answer">
+      <AnswerLabel loading={waiting && !canCopy} />
+      <div className="ic-qa-answer-col">
+        <div className="ic-qa-answer">
         {segments.map((segment, index) =>
           segment.kind === "code" ? (
             <CodePane key={`code-${index}`} code={segment.code} language={segment.language} />
@@ -386,6 +400,8 @@ function SolutionBody({ text, streaming = false }: { text: string; streaming?: b
             />
           ),
         )}
+        </div>
+        {canCopy ? <CopyClipButton text={spoken} kind="answer" /> : null}
       </div>
     </div>
   );
@@ -447,6 +463,8 @@ export function OverlayApp() {
   const lastHistoryToggleAtRef = useRef(0);
   const lastChatSubmitAtRef = useRef(0);
   const shotFlash = useScreenshotFlash(320);
+  /** Ctrl+Enter fired — glow answer dot until analyze/stream/text takes over. */
+  const [solvePending, setSolvePending] = useState(false);
   const interviewActiveRef = useRef(false);
 
   const openUpgrade = useCallback(() => {
@@ -603,15 +621,22 @@ export function OverlayApp() {
         interviewActiveRef.current = Boolean(event.payload.active);
       }),
     );
+    track(listen("solve-requested", () => setSolvePending(true)));
     track(
       listen<OverlayPayload>("overlay-update", (event) => {
+        if (event.payload.analyzing || event.payload.streaming || event.payload.error) {
+          setSolvePending(false);
+        }
+        if (event.payload.answerHistory?.[0]?.result.solution.trim()) {
+          setSolvePending(false);
+        }
         setPayload((prev) => {
           const next = { ...(prev ?? {}), ...event.payload } as OverlayPayload;
           if (event.payload.answerHistory) {
             const incoming = event.payload.answerHistory;
             const prevDraft = prev?.answerHistory?.find((entry) => entry.questionStreaming);
             const incomingDraft = incoming.find((entry) => entry.questionStreaming);
-            // Stale transcript/audio-status emits can omit a brand-new live draft id —
+            // Stale audio-status emits can omit a brand-new live draft id —
             // keep the draft so the Question section does not flash empty.
             // Empty history is an intentional clear (Ctrl+G) — do not revive drafts.
             if (incoming.length === 0) {
@@ -677,7 +702,6 @@ export function OverlayApp() {
             error: null,
             result: null,
             answerHistory: [],
-            transcripts: [],
             hasScreenshot: false,
             screenshotPending: false,
           };
@@ -686,6 +710,7 @@ export function OverlayApp() {
         chatDocumentRef.current = null;
         setChatDocument(null);
         setTab("response");
+        setSolvePending(false);
       }),
     );
     track(
@@ -738,6 +763,13 @@ export function OverlayApp() {
     [historyDay, answerHistory],
   );
   const topAnswerId = answerHistory[0]?.id;
+  const topEntry = answerHistory[0];
+  const topHasAnswer = Boolean(topEntry?.result.solution.trim());
+  const answerLoading =
+    !topHasAnswer &&
+    (solvePending ||
+      Boolean(payload?.analyzing) ||
+      Boolean(topEntry?.streaming && !topEntry.result.solution.trim()));
   const showUpgradeCta =
     tab === "response" &&
     (Boolean(payload?.upgradeRequired) ||
@@ -762,36 +794,46 @@ export function OverlayApp() {
     tab === "history" ||
     answerHistory.length > 0 ||
     Boolean(payload?.error) ||
-    Boolean(showUpgradeCta) ||
-    (tab === "transcripts" && (payload?.transcripts?.length ?? 0) > 0);
+    Boolean(showUpgradeCta);
+
+  const applyOverlayWindowLayout = useCallback(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    if (wantsWideLayout) {
+      lastLayoutHeightRef.current = 0;
+      void setOverlayLayout(false).catch(() => undefined);
+      return;
+    }
+    const nextHeight = hasCompactContent
+      ? Math.max(measureCompactWindowHeight(wrap), OVERLAY_CONTENT_MIN_HEIGHT)
+      : OVERLAY_IDLE_HEIGHT;
+    if (Math.abs(nextHeight - lastLayoutHeightRef.current) < 8) return;
+    lastLayoutHeightRef.current = nextHeight;
+    void setOverlayLayout(true, nextHeight).catch(() => undefined);
+  }, [hasCompactContent, wantsWideLayout]);
 
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
 
-    const applyLayout = () => {
-      if (wantsWideLayout) {
-        lastLayoutHeightRef.current = 0;
-        void setOverlayLayout(false).catch(() => undefined);
-        return;
-      }
-      // Start / empty: large fixed panel. With Q&A: flex to content height.
-      const nextHeight = hasCompactContent
-        ? Math.max(measureCompactWindowHeight(wrap), OVERLAY_CONTENT_MIN_HEIGHT)
-        : OVERLAY_IDLE_HEIGHT;
-      if (Math.abs(nextHeight - lastLayoutHeightRef.current) < 8) return;
-      lastLayoutHeightRef.current = nextHeight;
-      void setOverlayLayout(true, nextHeight).catch(() => undefined);
-    };
-
-    applyLayout();
-    const observer = new ResizeObserver(applyLayout);
+    applyOverlayWindowLayout();
+    const observer = new ResizeObserver(applyOverlayWindowLayout);
     observer.observe(wrap);
     const body = wrap.querySelector(".ic-response-body");
     if (body) observer.observe(body);
 
     return () => observer.disconnect();
-  }, [wantsWideLayout, tab, payload, answerHistory, hasCompactContent]);
+  }, [applyOverlayWindowLayout, tab, payload, answerHistory]);
+
+  // Fresh install: overlay WebView may show before first measure — reassert like login retries.
+  useEffect(() => {
+    const timers = [80, 250, 600].map((ms) =>
+      window.setTimeout(() => applyOverlayWindowLayout(), ms),
+    );
+    return () => {
+      for (const id of timers) window.clearTimeout(id);
+    };
+  }, [applyOverlayWindowLayout]);
 
   // Only jump to top when a new answer becomes primary — never while streaming
   // updates append text (that would yank the candidate away mid-read).
@@ -842,12 +884,6 @@ export function OverlayApp() {
               active={tab === "response"}
               onClick={() => setTab("response")}
             />
-            <HotkeyHint
-              label="Transcripts"
-              icon="transcripts"
-              active={tab === "transcripts"}
-              onClick={() => setTab("transcripts")}
-            />
           </div>
 
           <HotkeyHint
@@ -884,23 +920,13 @@ export function OverlayApp() {
             ) : (
               <p className="ic-empty-copy">No questions answered today yet.</p>
             )
-          ) : tab === "transcripts" ? (
-            payload?.transcripts?.length ? (
-              <div className="ic-transcripts">
-                {payload.transcripts.map((entry) => (
-                  <p key={entry.at} className="ic-transcript-line">
-                    {entry.role === "interviewer" ? (
-                      <span className="ic-transcript-role ic-transcript-role-interviewer">Interviewer · </span>
-                    ) : entry.role === "candidate" ? (
-                      <span className="ic-transcript-role ic-transcript-role-candidate">You · </span>
-                    ) : null}
-                    {entry.text}
-                  </p>
-                ))}
-              </div>
-            ) : null
           ) : (
             <>
+              {answerLoading && answerHistory.length === 0 ? (
+                <div className="ic-qa-block ic-answer-wait">
+                  <AnswerLabel loading />
+                </div>
+              ) : null}
               {answerHistory.length ? (
                 <div className="ic-answer-stack">
                   {answerHistory.map((entry) => (
@@ -919,6 +945,7 @@ export function OverlayApp() {
                           <SolutionBody
                             text={entry.result.solution}
                             streaming={entry.streaming}
+                            answerLoading={entry.id === topAnswerId && answerLoading}
                           />
                         ) : null}
                         {entry.partialAnswer && entry.id === topAnswerId && !entry.streaming ? (

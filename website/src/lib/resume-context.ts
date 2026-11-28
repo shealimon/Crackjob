@@ -1,5 +1,10 @@
 import { prisma } from "@/lib/prisma";
+import { sha256 } from "@/lib/hash";
 import { RESUME_TEXT_MAX } from "@/lib/resume-parse";
+
+/** Resume/profile reads repeat on every grounded turn — cache briefly per user+client text. */
+const RESUME_CONTEXT_CACHE_TTL_MS = 45_000;
+const resumeContextCache = new Map<string, { at: number; value: string | undefined }>();
 
 export type ProfileResumeAnchors = {
   jobRole?: string | null;
@@ -30,7 +35,9 @@ export function buildResumeExtraContext(options: {
       profile.yearsOfExperience !== undefined &&
       Number.isFinite(profile.yearsOfExperience)
     ) {
-      facts.push(`Profile years of experience: ${profile.yearsOfExperience}`);
+      facts.push(
+        `Profile years (INTERNAL depth only — never say this number unless they ask how many years, and then prefer the resume total if it differs): ${profile.yearsOfExperience}`,
+      );
     }
     if (profile.currentLocation?.trim()) {
       facts.push(`Current location: ${profile.currentLocation.trim()}`);
@@ -64,6 +71,11 @@ export async function resolveExtraContext(
   clientExtra?: string | null,
 ): Promise<string | undefined> {
   const client = clientExtra?.trim() || "";
+  const cacheKey = `${userId}:${client.length}:${sha256(client).slice(0, 16)}`;
+  const cached = resumeContextCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < RESUME_CONTEXT_CACHE_TTL_MS) {
+    return cached.value;
+  }
 
   const profile = await prisma.profile.findUnique({
     where: { userId },
@@ -82,8 +94,13 @@ export async function resolveExtraContext(
   const resumeText =
     client.length >= profileResume.length ? client : profileResume;
 
-  if (!resumeText && !profile) return undefined;
+  if (!resumeText && !profile) {
+    resumeContextCache.set(cacheKey, { at: Date.now(), value: undefined });
+    return undefined;
+  }
 
   const merged = buildResumeExtraContext({ resumeText, profile });
-  return merged || undefined;
+  const value = merged || undefined;
+  resumeContextCache.set(cacheKey, { at: Date.now(), value });
+  return value;
 }

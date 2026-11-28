@@ -1,0 +1,66 @@
+question_id,programming_language,technology,technical_category,sub_category,question_type,detected_round,question_text,luna_answer,haiku_answer,luna_technical_accuracy,haiku_technical_accuracy,luna_completeness,haiku_completeness,luna_practical_experience,haiku_practical_experience,luna_examples_and_code,haiku_examples_and_code,luna_technical_depth,haiku_technical_depth,luna_production_understanding,haiku_production_understanding,luna_speakability,haiku_speakability,luna_structure_and_clarity,haiku_structure_and_clarity,luna_answer_length,haiku_answer_length,luna_total_score,haiku_total_score,score_diff_luna_minus_haiku,winner,evaluation_explanation,evaluation_confidence,luna_latency_ms,haiku_latency_ms,luna_ttft_ms,haiku_ttft_ms,luna_input_tokens,luna_output_tokens,luna_total_tokens,haiku_input_tokens,haiku_output_tokens,haiku_total_tokens,luna_estimated_cost_usd,haiku_estimated_cost_usd,luna_retry_count,haiku_retry_count,manual_review_flags,execution_status
+Q001,Python,CPython Runtime,Python,Python,internal_working,technical_screening,"How does CPython's Global Interpreter Lock work internally, and why does it hurt CPU-bound threads while still letting I/O-bound multithreading scale?","In standard CPython, the GIL allows only one thread at a time to execute Python bytecode within an interpreter, protecting shared interpreter state from concurrent access.
+
+Internally, threads coordinate through a lock and handoff mechanism, with the interpreter periodically allowing another waiting thread to acquire the GIL.
+
+For CPU-bound work, threads spend time competing for that same lock, so they do not run Python bytecode in parallel across cores, and contention can add overhead.
+
+I/O-bound threads can still scale because CPython releases the GIL around many blocking operations, such as waiting for a network response or file operation.
+
+While one thread is blocked, another can acquire the GIL and run Python code, so their waiting periods overlap.
+
+Some C extensions also release the GIL while doing native work, but CPU-bound Python code typically needs processes or GIL-releasing native code to use multiple cores.","The Global Interpreter Lock is a mutex inside CPython, and it means only one thread at a time can execute Python bytecode in a process. We need it mainly because CPython's memory management uses reference counting, and every object keeps a count of how many references point to it. If two threads changed those counts at the same moment, we could corrupt memory or leak or free objects too early. Rather than lock every object separately, CPython uses one global lock around the interpreter.
+
+Each thread that wants to run Python code must hold the GIL. CPython releases it periodically, by default about every five milliseconds, so other threads get a turn. The release happens around blocking operations too, such as socket reads, file reads, and time.sleep, which is why those release it explicitly.
+
+For CPU-bound work, this hurts because the threads are only swapping turns, so we get no real parallel speedup on multiple cores. The swapping also adds overhead from the handoffs between threads.
+
+For I/O-bound work, it scales well because a thread spends most of its time waiting on the operating system. While it waits, it releases the GIL, and another thread runs Python code. The waits overlap, so throughput improves even though the Python execution itself is serialized.
+
+When we need true CPU parallelism, we use multiprocessing or a native extension that releases the GIL, or we move to a free-threaded build of CPython in newer versions.",9,3.5,7.6,8.5,7.2,7.8,7.8,8.5,6.4,7.2,7.7,7.8,8.8,8,9,8.8,9.5,5.5,80.15,70.1,10.05,Luna,"Luna (blind B) is stronger overall: it scopes the GIL more accurately and explains CPU serialization and I/O overlap in a natural answer that fits the spoken-length target. Haiku (blind A) offers more depth on reference counting, more concrete examples, and a broader set of CPU-parallelism options, but its process-wide claim and fixed-cadence framing are misleading, and it runs long. Luna (blind B)'s main gap for a senior internals question is that it names the handoff without explaining how a waiting thread requests it.",high,3453,2768,2136,604,2056,323,2379,3359,438,3797,,,0,0,haiku-material-error,complete
+Q072,SQL,PostgreSQL Window Functions,SQL and Database Concepts,SQL and Databases,conceptual,sql_database,"Write a PostgreSQL query to find the top 2 highest-paid employees in each department, properly handling salary ties, and explain why you chose that ranking function.","In PostgreSQL, I would use `DENSE_RANK` so employees with equal salaries receive the same rank, and each department includes its two highest distinct salary levels.  
+Unlike `ROW_NUMBER`, it does not arbitrarily separate employees with tied salaries, and unlike `RANK`, it does not skip the next rank after a tie.  
+The CTE ranks employees within each department, and the outer query keeps ranks one and two.
+
+```postgresql
+WITH ranked_employees AS (
+    SELECT
+        employee_id,
+        employee_name,
+        department_id,
+        salary,
+        DENSE_RANK() OVER (
+            PARTITION BY department_id
+            ORDER BY salary DESC
+        ) AS salary_rank
+    FROM employees
+)
+SELECT employee_id, employee_name, department_id, salary
+FROM ranked_employees
+WHERE salary_rank <= 2
+ORDER BY department_id, salary DESC;
+```","I would use DENSE_RANK here, because it handles ties the way this question needs. We partition by department and order by salary descending, so tied salaries share a rank and nobody gets skipped. Then we keep ranks one and two.
+
+I chose DENSE_RANK over ROW_NUMBER because ROW_NUMBER would arbitrarily cut one of two employees who earn the same salary. RANK would also give tied people the same rank, but it leaves gaps afterward, so a tie at the top could push the second place past two. DENSE_RANK keeps the second tier intact.
+
+In PostgreSQL the query uses a CTE with a window function, then filters on the rank.
+
+```postgresql
+WITH ranked AS (
+    SELECT
+        employee_id,
+        department_id,
+        salary,
+        DENSE_RANK() OVER (
+            PARTITION BY department_id
+            ORDER BY salary DESC
+        ) AS salary_rank
+    FROM employees
+)
+SELECT employee_id, department_id, salary, salary_rank
+FROM ranked
+WHERE salary_rank <= 2
+ORDER BY department_id, salary_rank;
+```
+
+The window function runs after the WHERE clause, which is why we wrap it in a CTE before filtering on the rank.",9.3,9,8.5,9.1,6.8,7.1,8.8,9,7.5,8.8,6.5,6.7,8.5,9,9.1,9.2,6.5,9.5,80.65,85.15,-4.5,Haiku,"Both queries correctly return the two highest distinct salary tiers per department when salaries are non-null. B phrases the ROW_NUMBER distinction more precisely, but A better explains how RANK can lose the second tier and why the window result is filtered in an outer query. A is the stronger spoken interview answer and fits the time target; neither discusses null handling or the potential benefit of a matching index.",high,3369,2237,2394,529,2426,431,2857,3975,415,4390,,,0,0,,complete

@@ -14,6 +14,7 @@ import {
   MoreIcon,
   OverviewIcon,
   ProfileIcon,
+  QuestionsAllIcon,
   QuestionsIcon,
   UsageIcon,
 } from "@/components/dashboard/icons";
@@ -23,6 +24,7 @@ const NAV_PRIMARY = [
   { href: "/dashboard", label: "Overview", icon: OverviewIcon, exact: true },
   { href: "/dashboard/settings", label: "Profile", icon: ProfileIcon },
   { href: "/dashboard/questions", label: "Questions", icon: QuestionsIcon },
+  { href: "/dashboard/questions-all", label: "All User Questions", icon: QuestionsAllIcon },
 ] as const;
 
 const NAV_ACCOUNT = [

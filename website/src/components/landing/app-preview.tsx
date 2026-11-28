@@ -806,7 +806,6 @@ export function AppPreview() {
             <div className="flex shrink-0 items-center gap-3 border-b border-white/10 bg-white/[0.03] px-4 py-2.5">
               <CrackLogo className="size-5" />
               <span className="text-[13px] font-semibold text-[#d4af37]">Response</span>
-              <span className="text-[13px] text-white/35">Transcripts</span>
             </div>
 
             <div className="app-preview-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">

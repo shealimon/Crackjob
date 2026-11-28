@@ -1,47 +1,15 @@
-export const INTERVIEW_MODES = [
-  { id: "dsa", label: "DSA / Coding", hint: "Clarify → brute force → optimized + explain-as-you-code" },
-  { id: "lld", label: "LLD / Machine Coding", hint: "Classes, APIs, core methods" },
-  { id: "system_design", label: "System Design", hint: "HLD bullets, capacity, trade-offs" },
-  { id: "fundamentals", label: "Technical Fundamentals", hint: "OS, DBMS, CN, OOPs" },
-  { id: "oa", label: "Online Assessment (OA)", hint: "Clarify I/O → brute force → optimized + edges" },
-  { id: "service", label: "Service-Based", hint: "TCS, Infosys, Wipro patterns" },
-  { id: "project", label: "Project Round", hint: "Architecture, your role, follow-ups" },
-] as const;
+/** Wire field for analyze API — round is auto-detected from the question on the server. */
+export const DEFAULT_INTERVIEW_MODE = "auto" as const;
 
-export type InterviewModeId = (typeof INTERVIEW_MODES)[number]["id"];
-
-export const PRODUCT_COMPANIES = [
-  "Amazon",
-  "Google",
-  "Microsoft",
-  "Flipkart",
-  "Swiggy",
-  "Zomato",
-  "Razorpay",
-  "PhonePe",
-  "Paytm",
-  "CRED",
-  "Meesho",
-  "Groww",
-  "Atlassian",
-  "Uber",
-  "Salesforce",
-];
-
-export const SERVICE_COMPANIES = [
-  "TCS",
-  "Infosys",
-  "Wipro",
-  "Accenture",
-  "Cognizant",
-  "Capgemini",
-  "HCLTech",
-  "Tech Mahindra",
-  "LTIMindtree",
-  "Persistent",
-];
-
-export const COMPANY_PACKS = ["", ...PRODUCT_COMPANIES, ...SERVICE_COMPANIES];
+export type InterviewModeId =
+  | typeof DEFAULT_INTERVIEW_MODE
+  | "dsa"
+  | "lld"
+  | "system_design"
+  | "fundamentals"
+  | "oa"
+  | "service"
+  | "project";
 
 export const LOW_CREDITS_WARNING = 2000;
 
@@ -118,31 +86,72 @@ export const POPULAR_OUTPUT_LANGUAGES = [
   "Arabic (العربية)",
 ] as const;
 
+/** Settings → Code Language (Python by default). */
+export const DEFAULT_CODE_LANGUAGE = "Python";
+
 /** Flat order matching settings Code Language reference UI. */
 export const CODE_LANGUAGES = [
-  "Python",
   "JavaScript",
+  "Python",
   "TypeScript",
   "Java",
-  "PHP",
-  "Golang",
-  "R",
-  "Ruby",
-  "C",
-  "C++",
   "C#",
+  "C++",
+  "C",
   "Rust",
+  "PHP",
+  "Golang (Go)",
   "Kotlin",
   "Swift",
+  "Ruby",
   "Dart",
-  "SQL",
+  "R",
 ] as const;
 
 /** Legacy labels → current Code Language options (prefs migration). */
 export const CODE_LANGUAGE_ALIASES: Record<string, (typeof CODE_LANGUAGES)[number]> = {
-  Go: "Golang",
-  go: "Golang",
+  Go: "Golang (Go)",
+  go: "Golang (Go)",
+  Golang: "Golang (Go)",
+  SQL: "Python",
+  sql: "Python",
+  r: "R",
 };
+
+/** Databases / SQL dialects for Settings → Database Language (PostgreSQL by default). */
+export const DEFAULT_DATABASE_LANGUAGE = "PostgreSQL";
+export const DATABASE_LANGUAGES = [
+  "PostgreSQL",
+  "SQLite",
+  "MySQL",
+  "Redis",
+  "Microsoft SQL Server",
+  "MariaDB",
+  "MongoDB",
+  "Elasticsearch",
+  "Oracle",
+] as const;
+
+/** Legacy labels → current Database Language options (prefs migration). */
+export const DATABASE_LANGUAGE_ALIASES: Record<string, (typeof DATABASE_LANGUAGES)[number]> = {
+  Postgre: "PostgreSQL",
+  Postgres: "PostgreSQL",
+  "Postgre SQL": "PostgreSQL",
+  PGSQL: "PostgreSQL",
+  MSSQL: "Microsoft SQL Server",
+  "SQL Server": "Microsoft SQL Server",
+  "Oracle Database": "Oracle",
+};
+
+export type CompanyType = "product" | "service";
+
+export const COMPANY_TYPE_OPTIONS: ReadonlyArray<{
+  value: CompanyType;
+  label: string;
+}> = [
+  { value: "service", label: "Service Based" },
+  { value: "product", label: "Product Based" },
+];
 
 export const MEETING_AUDIO_LANGUAGES = [
   "Chinese (Cantonese) (繁體中文)",
@@ -187,6 +196,7 @@ export type SelectMenuItem = string | typeof SELECT_SEPARATOR;
 /** Flat list matching reference order (no popular/separator grouping). */
 export const OUTPUT_LANGUAGE_OPTIONS: SelectMenuItem[] = [...OUTPUT_LANGUAGES];
 export const CODE_LANGUAGE_OPTIONS: SelectMenuItem[] = [...CODE_LANGUAGES];
+export const DATABASE_LANGUAGE_OPTIONS: SelectMenuItem[] = [...DATABASE_LANGUAGES];
 export const MEETING_AUDIO_LANGUAGE_OPTIONS: SelectMenuItem[] = [...MEETING_AUDIO_LANGUAGES];
 
 export const DEMO_USER = {

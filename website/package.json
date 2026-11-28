@@ -11,7 +11,9 @@
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "postinstall": "prisma generate",
-    "test:contracts": "npx --yes tsx src/lib/analyze-contract.verify.ts && npx --yes tsx src/lib/multimodal-fusion.verify.ts && npx --yes tsx src/lib/interactive-prompt.verify.ts && npx --yes tsx src/lib/live-experience.verify.ts && npx --yes tsx src/lib/interview-intelligence.verify.ts && npx --yes tsx src/lib/solve-routing.verify.ts && npx --yes tsx src/lib/me-includes.verify.ts"
+    "prompt:preview": "npx --yes tsx src/lib/prompt-preview.ts",
+    "quality": "npx --yes tsx tests/answer-quality/run.ts",
+    "test:contracts": "npx --yes tsx src/lib/model-router.verify.ts && npx --yes tsx src/lib/dsa-model-route.verify.ts && npx --yes tsx src/lib/interview-prompt-composition.verify.ts && npx --yes tsx src/lib/analyze-contract.verify.ts && npx --yes tsx src/lib/multimodal-fusion.verify.ts && npx --yes tsx src/lib/direct-answer-multimodal.verify.ts && npx --yes tsx src/lib/interactive-prompt.verify.ts && npx --yes tsx src/lib/live-experience.verify.ts && npx --yes tsx src/lib/interview-intelligence.verify.ts && npx --yes tsx src/lib/solve-routing.verify.ts && npx --yes tsx src/lib/service-dsa-strategy.verify.ts && npx --yes tsx src/lib/dsa-company-strategy.verify.ts && npx --yes tsx src/lib/dsa-progressive-interview.verify.ts && npx --yes tsx src/lib/product-dsa-engine.verify.ts && npx --yes tsx src/lib/product-dsa-length.verify.ts && npx --yes tsx src/lib/prompt-dynamic.verify.ts && npx --yes tsx src/lib/answer-length.verify.ts && npx --yes tsx src/lib/five-rounds-quality.verify.ts && npx --yes tsx src/lib/unseen-questions.verify.ts && npx --yes tsx src/lib/me-includes.verify.ts && npx --yes tsx src/lib/practical-example.verify.ts && npx --yes tsx src/lib/direct-answer-example.verify.ts && npx --yes tsx src/lib/database-language-context.verify.ts && npx --yes tsx src/lib/sql-database-round.verify.ts && npx --yes tsx src/lib/behavioral-master.verify.ts && npx --yes tsx src/lib/behavioral-benchmark.verify.ts && npx --yes tsx src/lib/hiring-manager-benchmark.verify.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",

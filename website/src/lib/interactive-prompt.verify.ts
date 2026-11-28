@@ -19,49 +19,54 @@ function assert(condition: unknown, message: string): asserts condition {
 const TINY_JPEG =
   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAGcA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAQUCf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQMBAT8Bf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQIBAT8Bf//Z";
 
+const TWO_SUM =
+  "Given an array of integers and a target return the indices of two numbers whose sum equals the target.";
+
 function base(partial: Partial<SolveOptions> = {}): SolveOptions {
-  return { mode: "dsa", ...partial };
+  return { mode: "auto", ...partial };
 }
 
 // --- 1. interactiveHandsOn false/undefined → existing prompt behavior ---
 {
   const shotExisting = buildScreenshotStreamPrompt({
-    mode: "dsa",
     codeLanguage: "Python",
   });
   const shotSelected = selectSolveSystemPrompt({
-    mode: "dsa",
     imageBase64: TINY_JPEG,
     codeLanguage: "Python",
   });
-  assert(shotSelected === shotExisting, "T1a: screenshot-only selection unchanged");
+  assert(shotSelected === shotExisting, "T1a: vision turn uses shared prompt + Q lead-in");
 
   const shotFalse = selectSolveSystemPrompt({
-    mode: "dsa",
     imageBase64: TINY_JPEG,
     interactiveHandsOn: false,
     codeLanguage: "Python",
   });
-  assert(shotFalse === shotExisting, "T1b: interactiveHandsOn=false keeps screenshot prompt");
+  assert(shotFalse === shotExisting, "T1b: interactiveHandsOn=false keeps vision prompt");
 
-  const textExisting = buildStreamPrompt("project", {
-    hasResume: true,
-    codeLanguage: "Python",
-  });
-  const textSelected = selectSolveSystemPrompt({
-    mode: "project",
+  const voiceSelected = selectSolveSystemPrompt({
     questionText: "Tell me about yourself",
     extraContext: "Acme Corp engineer 2019-2024",
     codeLanguage: "Python",
   });
-  assert(textSelected === textExisting, "T1c: resume/HR path unchanged when not interactive");
+  assert(/Live interview copilot/.test(voiceSelected), "T1c: compact system prompt for HR question");
+  assert(
+    /Resume\/profile is in the user message/i.test(voiceSelected),
+    "T1c: resume note when HR + context",
+  );
+
+  const voiceDsa = selectSolveSystemPrompt({
+    questionText: TWO_SUM,
+    codeLanguage: "Python",
+  });
+  assert(/Live interview copilot/.test(voiceDsa), "T1d: compact system prompt for DSA question");
+  assert(!/^First line mandatory:/m.test(voiceDsa), "T1d: no vision lead-in without image");
 }
 
 // --- 2. interactiveHandsOn true → Interactive prompt ---
 {
   const interactive = buildInteractiveHandsOnPrompt({ codeLanguage: "Python" });
   const selected = selectSolveSystemPrompt({
-    mode: "dsa",
     interactiveHandsOn: true,
     questionText: "Fix this failing test",
     imageBase64: TINY_JPEG,
@@ -269,34 +274,31 @@ function base(partial: Partial<SolveOptions> = {}): SolveOptions {
   assert(iQ >= 0 && iConv > iQ, "T18: current ask before history");
 }
 
-// Interactive selection must not depend on InterviewModeId value
+// Interactive selection is independent of legacy analyze `mode` wire field
 {
-  const a = selectSolveSystemPrompt({
-    mode: "dsa",
-    interactiveHandsOn: true,
-  });
-  const b = selectSolveSystemPrompt({
-    mode: "system_design",
-    interactiveHandsOn: true,
-  });
-  assert(a === b, "Interactive prompt is mode-agnostic (capability, not InterviewModeId)");
+  const a = selectSolveSystemPrompt({ interactiveHandsOn: true });
+  const b = selectSolveSystemPrompt({ interactiveHandsOn: true });
+  assert(a === b, "Interactive prompt is auto-detect only");
 }
 
-// --- Step 10A: Dynamic domain-agnostic intelligence ---
+// --- Step 10A: no second domain playbook; round rules live in the user message ---
 {
   const prompt = buildInteractiveHandsOnPrompt({ liveExperienceYears: 8 });
-  assert(/DYNAMIC INTERVIEW INTELLIGENCE/.test(prompt), "T10A: dynamic section");
-  assert(/Understand the current question/.test(prompt), "T10A: reasoning chain step 1");
-  assert(/Infer the relevant software-engineering domain/.test(prompt), "T10A: dynamic domain");
-  assert(/Understand interviewer intent/.test(prompt), "T10A: intent");
-  assert(/Adapt technical depth/.test(prompt), "T10A: experience adapt");
-  assert(/Generate a natural, speakable/.test(prompt), "T10A: speakable output");
   assert(/There is no closed domain enum/.test(prompt), "T10A: no closed enum");
-  assert(/NOT an exhaustive list and NOT a routing table/.test(prompt), "T10A: examples only");
-  assert(/including ones never named here/.test(prompt), "T10A: novel domains");
+  assert(!/DevOps \/ cloud \/ SRE/.test(prompt), "T10A: domain laundry list removed");
+  assert(!/INTERVIEW ROUND & ANSWER STRATEGY/.test(prompt), "T10A: round catalog not duplicated in system");
+  assert(/THIS-TURN rules/.test(prompt), "T10A: points at user-message round rules");
   assert(!/if\s+domain\s*===|switch\s*\(\s*domain/i.test(prompt), "T10A: no code routing");
   assert(/EVIDENCE PRIORITY/.test(prompt), "T10A: evidence priority preserved");
   assert(/Your interview category is/.test(prompt), "T10A: forbids category meta");
+  const tech = assembleSolveUserText(
+    base({
+      interactiveHandsOn: true,
+      questionText: "What is the difference between TCP and UDP?",
+    }),
+  );
+  assert(/TECHNICAL SCREENING — COMPLETE ONE-SHOT/.test(tech), "T10A: interactive user gets the technical round block");
+  assert(/THIS-TURN ANSWER LENGTH/.test(tech), "T10A: interactive user gets dynamic length");
 }
 
 // --- Step 10A: evidence + continuity still in user assembly ---
@@ -317,12 +319,13 @@ function base(partial: Partial<SolveOptions> = {}): SolveOptions {
   assert(codeLanguageFenceTag("C++") === "cpp", "T11: C++ fence tag");
   assert(codeLanguageFenceTag("Java") === "java", "T11: Java fence tag");
   const cppRule = buildCodeLanguageRule("C++", { screenshot: true });
-  assert(cppRule.includes("in C++"), "T11: C++ rule uses setting");
+  assert(cppRule.includes("use C++"), "T11: C++ rule uses setting");
   assert(cppRule.includes("ignore it"), "T11: screenshot ignores site UI");
-  const javaUser = assembleSolveUserText(
-    base({ imageBase64: TINY_JPEG, codeLanguage: "Java" }),
-  );
-  assert(javaUser.includes("in Java"), "T11: screenshot user text carries Java setting");
+  const javaSys = selectSolveSystemPrompt({
+    imageBase64: TINY_JPEG,
+    codeLanguage: "Java",
+  });
+  assert(javaSys.includes("use Java"), "T11: screenshot system prompt carries Java setting");
 }
 
 console.log("interactive-prompt.verify: all checks passed");

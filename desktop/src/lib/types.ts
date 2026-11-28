@@ -1,4 +1,4 @@
-import type { InterviewModeId } from "./constants";
+import type { CompanyType, InterviewModeId } from "./constants";
 
 export type {
   InteractiveHandsOnCapability,
@@ -39,12 +39,6 @@ export type AnalyzeResponse = {
   error?: string;
 };
 
-export type TranscriptEntry = {
-  text: string;
-  at: number;
-  role?: "interviewer" | "candidate" | "unknown";
-};
-
 /**
  * How the question was captured.
  * Interactive / Hands-on is a session capability (`interactiveHandsOn` / TaskSession),
@@ -70,7 +64,6 @@ export type AnswerEntry = {
 
 export type OverlayPayload = {
   mode: InterviewModeId;
-  companyPack: string;
   analyzing?: boolean;
   streaming?: boolean;
   error?: string | null;
@@ -84,10 +77,9 @@ export type OverlayPayload = {
   screenshotPending?: boolean;
   /** Interactive / Hands-on capability armed for this interview. */
   interactiveHandsOn?: boolean;
-  transcripts?: TranscriptEntry[];
   listening?: boolean;
   audioHearing?: boolean;
-  /** True while Whisper/STT is converting buffered speech to text. */
+  /** True while speech-to-text is converting buffered speech to text. */
   audioTranscribing?: boolean;
   audioStatus?: AudioStatus | null;
   focusResponse?: boolean;
@@ -132,9 +124,10 @@ export type Prefs = {
   token: string | null;
   deviceId: string;
   mode: InterviewModeId;
-  companyPack: string;
   outputLanguage: string;
   codeLanguage: string;
+  databaseLanguage: string;
+  companyType: CompanyType;
   meetingAudioLanguage: string;
   overlayOpacity: number;
   clickThrough: boolean;

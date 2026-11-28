@@ -1,0 +1,321 @@
+{
+  "core": [
+    {
+      "id": "LD-01",
+      "question": "How do you keep a cross-functional team accountable for the delivery commitments it made when you are coordinating the work rather than doing all of it yourself?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "f9d3e6d48f23"
+    },
+    {
+      "id": "LD-02",
+      "question": "How would you handle a teammate who repeatedly misses commitments the team already agreed, while the stakeholder date still stands?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "9318116c360c"
+    },
+    {
+      "id": "LD-03",
+      "question": "How do you balance autonomy and oversight when you lead a team through a delivery commitment?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "43b401b91d58"
+    },
+    {
+      "id": "LD-04",
+      "question": "How would you manage an overloaded team when a stakeholder commitment cannot be dropped?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "1b846031fa6d"
+    },
+    {
+      "id": "LD-05",
+      "question": "How do you make a managerial call that changes what the team will deliver in the current commitment, when both options cost something the stakeholder cares about?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "37f37d894452"
+    },
+    {
+      "id": "LD-06",
+      "question": "How do you decide what to move when product priorities conflict with the team's available capacity?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "ddc03826d8fe"
+    },
+    {
+      "id": "LD-07",
+      "question": "When a delivery commitment slips, how do you split what you personally own from what stays with the person doing the work, and what do you tell the stakeholder?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "d05ea9bd6777"
+    },
+    {
+      "id": "LD-08",
+      "question": "How do you decide when a delivery risk should be escalated to a stakeholder instead of absorbed inside the team?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "174e1f23945c"
+    },
+    {
+      "id": "LD-09",
+      "question": "How would you manage an ongoing team conflict between two teammates about how to deliver the same commitment?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "4a75d70310cf"
+    },
+    {
+      "id": "LD-10",
+      "question": "How do you align the team when people want different commitments to go first?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "b9bbbac95b5c"
+    },
+    {
+      "id": "LD-11",
+      "question": "How would you handle a teammate who keeps ignoring a team decision the group already made under delivery pressure?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "06647064ce9a"
+    },
+    {
+      "id": "LD-12",
+      "question": "How do you keep people contributing after you have had to say no to work they wanted to keep on the commitment?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership",
+      "words": "140-245",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "e771e4c62996"
+    },
+    {
+      "id": "LD-13",
+      "question": "How do you handle a stakeholder who asks for extra scope close to a release the team has already committed to?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "c55958b655f8"
+    },
+    {
+      "id": "LD-14",
+      "question": "When you lead a team on a commitment, how do you decide what you will personally coordinate and what you will hand to someone else?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "ed7aa50be538"
+    },
+    {
+      "id": "LD-15",
+      "question": "How do you protect the team's focus when a stakeholder adds a second commitment before the first one is finished?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "be8bf527ba92"
+    },
+    {
+      "id": "LD-16",
+      "question": "How would you handle it when senior management wants to prioritize a request your team believes has low value for the people who use the workflow?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "fd32b47728a4"
+    },
+    {
+      "id": "LD-17",
+      "question": "How do you prioritize which commitment gets people first when several important commitments need the same teammates in the same window?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership",
+      "words": "140-245",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "b5daa603aa40"
+    },
+    {
+      "id": "LD-18",
+      "question": "What would you change in how the team makes commitments if delivery pressure keeps producing missed dates?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "dd32949068c9"
+    },
+    {
+      "id": "LD-19",
+      "question": "How would you manage a release when dependencies you do not control are late and the stakeholder date still stands?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "07820d9293f1"
+    },
+    {
+      "id": "LD-20",
+      "question": "How do you align the team so the commitments you accept still serve product goals when new requests keep arriving?",
+      "productionRound": "leadership",
+      "effectiveRound": "leadership",
+      "maxOutputTokens": 2400,
+      "lengthCategory": "leadership-management",
+      "words": "140-280",
+      "hasLeadershipBlock": true,
+      "hasProfile": true,
+      "promptSha256": "286abdc2e5ba"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "FU-01",
+      "slot": "luna",
+      "effectiveRound": "leadership",
+      "productionRound": "general",
+      "hasHistory": true,
+      "followUpBlock": true
+    },
+    {
+      "id": "FU-01",
+      "slot": "haiku",
+      "effectiveRound": "leadership",
+      "productionRound": "general",
+      "hasHistory": true,
+      "followUpBlock": true
+    }
+  ],
+  "experience": {
+    "core": {
+      "years": 8,
+      "band": "senior",
+      "source": "resume_explicit"
+    },
+    "adapt": [
+      {
+        "id": "early",
+        "label": "Early-career individual contributor (2 years)",
+        "resolved": {
+          "years": 2,
+          "band": "early",
+          "source": "resume_explicit"
+        },
+        "expectedBand": "early"
+      },
+      {
+        "id": "mid",
+        "label": "Mid-level developer (5 years)",
+        "resolved": {
+          "years": 5,
+          "band": "mid",
+          "source": "resume_explicit"
+        },
+        "expectedBand": "mid"
+      },
+      {
+        "id": "senior",
+        "label": "Senior individual contributor (8 years)",
+        "resolved": {
+          "years": 8,
+          "band": "senior",
+          "source": "resume_explicit"
+        },
+        "expectedBand": "senior"
+      },
+      {
+        "id": "lead",
+        "label": "Technical Lead (11 years, no direct reports)",
+        "resolved": {
+          "years": 11,
+          "band": "senior",
+          "source": "resume_explicit"
+        },
+        "expectedBand": "senior"
+      },
+      {
+        "id": "manager",
+        "label": "Engineering Manager (14 years, five engineers)",
+        "resolved": {
+          "years": 14,
+          "band": "staff",
+          "source": "resume_explicit"
+        },
+        "expectedBand": "staff"
+      }
+    ]
+  }
+}

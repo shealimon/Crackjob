@@ -1,3 +1,4 @@
+import { istWallClockDate } from "@/lib/ist-now";
 import { prisma } from "@/lib/prisma";
 import {
   freeAnswerTier,
@@ -28,9 +29,16 @@ export type AccessSnapshot = {
   answerTier: FreeAnswerTier | null;
 };
 
-/** Avoid a DB round-trip on every Ctrl+Enter (was adding hundreds of ms before OpenAI). */
+/**
+ * Avoid a DB round-trip on every Ctrl+Enter. The DB is remote (each query is
+ * 130–300ms), so an expired entry is still served immediately and refreshed in
+ * the background (stale-while-revalidate) instead of blocking OpenAI.
+ */
 const ACCESS_CACHE_TTL_MS = 20_000;
+/** Beyond this the entry is too old to trust — block on a fresh read. */
+const ACCESS_CACHE_MAX_STALE_MS = 10 * 60_000;
 const accessCache = new Map<string, { at: number; access: AccessSnapshot }>();
+const accessRefreshInFlight = new Map<string, Promise<unknown>>();
 
 export function invalidateAccessCache(userId?: string) {
   if (!userId) {
@@ -40,8 +48,38 @@ export function invalidateAccessCache(userId?: string) {
   accessCache.delete(userId);
 }
 
+/**
+ * Call after a solve has been recorded. Paid usage never changes access, and
+ * for free users we already know the new count — update the cached snapshot in
+ * place instead of dropping it (dropping forced a DB read before the next
+ * answer's first token).
+ */
+export function noteSolveRecorded(userId: string, accessLevel: "full" | "explore") {
+  const cached = accessCache.get(userId);
+  if (!cached) return;
+  if (accessLevel !== "explore" || cached.access.fullAccess) return;
+  const used = cached.access.solvesToday + 1;
+  accessCache.set(userId, {
+    at: cached.at,
+    access: {
+      ...cached.access,
+      solvesToday: used,
+      exploreRemaining: Math.max(0, FREE_EXPLORE_SOLVES - used),
+      answerTier: freeAnswerTier(used),
+    },
+  });
+}
+
 function normalizeStatus(status: string | null | undefined): string {
   return (status ?? "active").trim().toLowerCase();
+}
+
+function refreshAccessInBackground(userId: string) {
+  if (accessRefreshInFlight.has(userId)) return;
+  const pending = loadAccessSnapshot(userId)
+    .catch(() => undefined)
+    .finally(() => accessRefreshInFlight.delete(userId));
+  accessRefreshInFlight.set(userId, pending);
 }
 
 export async function getAccessSnapshot(
@@ -50,13 +88,30 @@ export async function getAccessSnapshot(
 ): Promise<AccessSnapshot> {
   if (!options?.fresh) {
     const cached = accessCache.get(userId);
-    if (cached && Date.now() - cached.at < ACCESS_CACHE_TTL_MS) {
-      return cached.access;
+    if (cached) {
+      const now = istWallClockDate().getTime();
+      const age = now - cached.at;
+      // A paid plan that has ended since the snapshot must be re-read, not served.
+      const paidPlanEnded =
+        cached.access.fullAccess &&
+        cached.access.endsAt !== null &&
+        cached.access.endsAt.getTime() <= now;
+      if (!paidPlanEnded) {
+        if (age < ACCESS_CACHE_TTL_MS) return cached.access;
+        if (age < ACCESS_CACHE_MAX_STALE_MS) {
+          refreshAccessInBackground(userId);
+          return cached.access;
+        }
+      }
     }
   } else {
     accessCache.delete(userId);
   }
 
+  return loadAccessSnapshot(userId);
+}
+
+async function loadAccessSnapshot(userId: string): Promise<AccessSnapshot> {
   // Subscription first — paid users skip the explore count query.
   const sub = await prisma.subscription.findUnique({ where: { userId } });
 
@@ -64,8 +119,8 @@ export async function getAccessSnapshot(
   const plan = normalizePlan(rawPlan);
   let status = normalizeStatus(sub?.status);
   const endsAt = sub?.endsAt ?? null;
-  const now = Date.now();
-  const notEnded = endsAt === null || endsAt.getTime() > now;
+  const nowMs = istWallClockDate().getTime();
+  const notEnded = endsAt === null || endsAt.getTime() > nowMs;
 
   // Persist canonical plan id when DB has an alias (e.g. "monthly" → "month_1").
   if (sub && rawPlan !== plan) {
@@ -75,7 +130,7 @@ export async function getAccessSnapshot(
   }
 
   // Paid plan past endsAt → mark expired (best-effort) so dashboard + desktop stay in sync.
-  if (isPaidPlan(plan) && status === "active" && endsAt && endsAt.getTime() <= now) {
+  if (isPaidPlan(plan) && status === "active" && endsAt && endsAt.getTime() <= nowMs) {
     status = "expired";
     void prisma.subscription
       .updateMany({

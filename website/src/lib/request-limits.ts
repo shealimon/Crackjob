@@ -1,7 +1,7 @@
 /** ~4 MiB JPEG as base64 — above desktop prepped captures, below abuse payloads. */
 export const MAX_IMAGE_BASE64_CHARS = 6_000_000;
 
-/** Whisper / WAV uploads — generous for long voice chunks. */
+/** WAV uploads for speech-to-text — generous for long voice chunks. */
 export const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
 
 /** Resume upload — matches Supabase bucket fileSizeLimit (8 MiB) with headroom. */

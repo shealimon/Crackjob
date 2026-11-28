@@ -22,6 +22,11 @@ pub struct AppState {
     overlay_open: AtomicBool,
     overlay_compact: AtomicBool,
     overlay_logical_height: Mutex<f64>,
+    /// Login panel (tall centered) vs compact toolbar strip — survive DPI / scale_factor changes.
+    toolbar_login_mode: AtomicBool,
+    toolbar_settings_expanded: AtomicBool,
+    /// Last measured toolbar width from JS (logical px).
+    toolbar_logical_width: Mutex<f64>,
     interview_active: AtomicBool,
     share_fallback_hidden: AtomicBool,
     audio: AudioEngine,
@@ -102,6 +107,11 @@ fn is_interview_active(state: State<AppState>) -> bool {
     state.interview_active.load(Ordering::SeqCst)
 }
 
+#[tauri::command]
+fn get_system_ip_address() -> String {
+    session::system_ip_address().unwrap_or_default()
+}
+
 /// Photograph the desktop for interview solve.
 /// LOCKED: Never hide main/overlay on Ctrl+H or capture_screenshot — UI must
 /// stay visible. Stealth WDA exclusion keeps Crack out of the bitmap.
@@ -144,6 +154,8 @@ fn capture_interview_screenshot(
     }
 
     if emit_hotkey_events {
+        // Manual Ctrl+H only — not activation refresh / programmatic capture_screenshot.
+        let _ = app.emit("screenshot-flash", ());
         let _ = app.emit("capture-started", ());
     }
     let shot = screenshot::capture_primary_for_api(app)?;
@@ -217,6 +229,50 @@ fn place_toolbar_at_top(app: &AppHandle) -> Result<(), String> {
     let y = area.position.y + margin;
     main.set_position(tauri::PhysicalPosition::new(x, y))
         .map_err(|e| e.to_string())
+}
+
+fn sync_main_toolbar_layout(app: &AppHandle) -> Result<(), String> {
+    let Some(main) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    let Some(state) = app.try_state::<AppState>() else {
+        return Ok(());
+    };
+
+    let logical_width = state
+        .toolbar_logical_width
+        .lock()
+        .ok()
+        .map(|slot| *slot)
+        .filter(|w| *w >= 360.0)
+        .unwrap_or(TOOLBAR_LOGICAL_WIDTH);
+
+    if state.toolbar_login_mode.load(Ordering::SeqCst) {
+        main.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
+            LOGIN_LOGICAL_WIDTH,
+            LOGIN_LOGICAL_HEIGHT,
+        )))
+        .map_err(|e| e.to_string())?;
+        let _ = place_window_centered(&main);
+    } else if state.toolbar_settings_expanded.load(Ordering::SeqCst) {
+        main.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
+            logical_width,
+            TOOLBAR_SETTINGS_HEIGHT,
+        )))
+        .map_err(|e| e.to_string())?;
+    } else {
+        main.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
+            logical_width,
+            TOOLBAR_CHROME_HEIGHT,
+        )))
+        .map_err(|e| e.to_string())?;
+        let _ = place_toolbar_at_top(app);
+    }
+
+    if state.overlay_open.load(Ordering::SeqCst) {
+        let _ = place_overlay_under_toolbar(app);
+    }
+    Ok(())
 }
 
 fn place_window_centered(window: &tauri::WebviewWindow) -> Result<(), String> {
@@ -437,7 +493,19 @@ fn show_overlay(app: AppHandle, state: State<AppState>) -> Result<(), String> {
     configure_webview(&overlay);
     activate_auto_stealth(&app, &state);
     state.overlay_open.store(true, Ordering::SeqCst);
+    let _ = sync_main_toolbar_layout(&app);
     let _ = place_overlay_under_toolbar(&app);
+    // Cold MSI / WebView2: toolbar width + overlay height may not be ready on first show.
+    let app_follow = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(120));
+            let app_for_layout = app_follow.clone();
+            let _ = app_follow.run_on_main_thread(move || {
+                let _ = place_overlay_under_toolbar(&app_for_layout);
+            });
+        });
+    });
     if !state.app_visible.load(Ordering::SeqCst) {
         show_app(&app, &state)?;
     } else {
@@ -501,13 +569,21 @@ fn take_audio_chunk(state: State<AppState>, min_ms: u32) -> Option<audio::AudioC
 }
 
 #[tauri::command]
-fn peek_audio_chunk(state: State<AppState>, min_ms: u32) -> Option<audio::AudioChunk> {
-    state.audio.peek_chunk(min_ms)
+fn peek_audio_chunk(
+    state: State<AppState>,
+    min_ms: u32,
+    min_duration_ms: Option<u32>,
+) -> Option<audio::AudioChunk> {
+    state.audio.peek_chunk(min_ms, min_duration_ms)
 }
 
 #[tauri::command]
-fn peek_progress_audio_chunk(state: State<AppState>, min_ms: u32) -> Option<audio::AudioChunk> {
-    state.audio.peek_progress_chunk(min_ms)
+fn peek_progress_audio_chunk(
+    state: State<AppState>,
+    min_ms: u32,
+    min_duration_ms: Option<u32>,
+) -> Option<audio::AudioChunk> {
+    state.audio.peek_progress_chunk(min_ms, min_duration_ms)
 }
 
 #[tauri::command]
@@ -574,6 +650,20 @@ fn set_toolbar_window_expanded(
     let logical_width = width
         .unwrap_or(TOOLBAR_LOGICAL_WIDTH)
         .clamp(360.0, 1400.0);
+
+    let login_mode = expanded && center == Some(true);
+    let settings_mode = expanded && center != Some(true);
+    if let Some(state) = app.try_state::<AppState>() {
+        state
+            .toolbar_login_mode
+            .store(login_mode, Ordering::SeqCst);
+        state
+            .toolbar_settings_expanded
+            .store(settings_mode, Ordering::SeqCst);
+        if let Ok(mut slot) = state.toolbar_logical_width.lock() {
+            *slot = logical_width;
+        }
+    }
 
     if let Some(state) = app.try_state::<AppState>() {
         *state
@@ -1060,6 +1150,9 @@ pub fn run() {
             overlay_open: AtomicBool::new(false),
             overlay_compact: AtomicBool::new(true),
             overlay_logical_height: Mutex::new(0.0),
+            toolbar_login_mode: AtomicBool::new(false),
+            toolbar_settings_expanded: AtomicBool::new(false),
+            toolbar_logical_width: Mutex::new(TOOLBAR_LOGICAL_WIDTH),
             interview_active: AtomicBool::new(false),
             share_fallback_hidden: AtomicBool::new(false),
             audio: AudioEngine::new(),
@@ -1078,6 +1171,7 @@ pub fn run() {
             save_prefs,
             set_interview_active,
             is_interview_active,
+            get_system_ip_address,
             clear_stored_capture,
             capture_screenshot,
             capture_interview_hotkey,
@@ -1112,6 +1206,20 @@ pub fn run() {
             ) {
                 if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
                     let _ = stealth::apply_capture_exclusion(&webview);
+                }
+            }
+
+            if matches!(event, tauri::WindowEvent::ScaleFactorChanged { .. }) {
+                let app = window.app_handle();
+                if window.label() == "main" {
+                    let _ = sync_main_toolbar_layout(&app);
+                } else if window.label() == "overlay" {
+                    if app
+                        .try_state::<AppState>()
+                        .is_some_and(|s| s.overlay_open.load(Ordering::SeqCst))
+                    {
+                        let _ = place_overlay_under_toolbar(&app);
+                    }
                 }
             }
 
@@ -1167,6 +1275,13 @@ pub fn run() {
                     .map(|t| t.trim().is_empty())
                     .unwrap_or(true);
                 if needs_login {
+                    if let Some(state) = app.try_state::<AppState>() {
+                        state.toolbar_login_mode.store(true, Ordering::SeqCst);
+                        state.toolbar_settings_expanded.store(false, Ordering::SeqCst);
+                        if let Ok(mut slot) = state.toolbar_logical_width.lock() {
+                            *slot = LOGIN_LOGICAL_WIDTH;
+                        }
+                    }
                     let _ = main.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
                         LOGIN_LOGICAL_WIDTH,
                         LOGIN_LOGICAL_HEIGHT,

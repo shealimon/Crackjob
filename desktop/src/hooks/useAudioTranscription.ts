@@ -2,30 +2,42 @@ import { useEffect, useRef } from "react";
 import { transcribeAudio } from "../lib/api";
 import {
   isFollowUpQuestion,
+  isBareInterviewerAck,
+  isConstraintAnswerTail,
+  isInterviewerProceedReply,
+  looksLikeInterviewerConstraintSpeech,
   isNoiseTranscription,
   isQuestionExtension,
   isSameSpokenQuestion,
+  isCompleteSpokenQuestion,
+  isIncompleteCodingPrompt,
+  isSplitQuestionTail,
+  isTruncatedQuestion,
   isUtteranceContinuation,
   isWhisperHallucination,
   mergeUtterance,
   normalizeUtterance,
 } from "../lib/interviewSpeech";
 import { discardAudioChunk, forceTakeAudioChunk, peekAudioChunk, peekProgressAudioChunk, takeAudioChunk } from "../lib/tauri";
-import type { Prefs, TranscriptEntry } from "../lib/types";
+import type { Prefs } from "../lib/types";
 
-const POLL_MS = 40;
+const POLL_MS = 25;
 const MIN_SPEECH_MS = 280;
 /** Start STT while interviewer is still talking (no silence wait). */
-const EARLY_PEEK_MIN_MS = 800;
-/** Re-run peek STT when buffered speech grows by this much. */
-const PEEK_REFRESH_GROWTH_MS = 1400;
+const EARLY_PEEK_MIN_MS = 300;
+/** Re-run peek STT when buffered speech grows by this much. Each peek is a
+ * full re-transcribe, and only one peek is ever in flight (the tick skips while
+ * one is pending), so a smaller step just means fresher text. It used to be
+ * 1000ms because overlapping calls shared one Deepgram socket and slowed each
+ * other down; the server now keeps a pool of warm sockets. */
+const PEEK_REFRESH_GROWTH_MS = 700;
 /**
  * STT of a long clip often takes 2–10s while the next fragment is already buffered.
  * Measuring from speech-take time (not STT return) + a wide window keeps merges alive.
  */
 const CONTINUE_WINDOW_MS = 14_000;
 /** Reuse peek STT when take is only a bit longer (silence padding). */
-const SPECULATIVE_DURATION_SLACK_MS = 600;
+const SPECULATIVE_DURATION_SLACK_MS = 1600;
 
 /** Soft gate for live Q preview — show almost anything that isn't filler/hallucination. */
 function canShowAsLiveQuestion(text: string) {
@@ -33,9 +45,10 @@ function canShowAsLiveQuestion(text: string) {
   if (!trimmed || trimmed.length < 2) return false;
   if (isWhisperHallucination(trimmed)) return false;
   // Exact one-word filler ("okay", "hmm") — skip. Partials like "What does" still show.
-  if (/^(you|thank you|thanks|okay|ok|hmm+|uh+|um+|bye|hi|hey|hup)[\s.!?,]*$/i.test(trimmed)) {
+  if (/^(you|thank you|thanks|hmm+|uh+|um+|bye|hi|hey|hup)[\s.!?,]*$/i.test(trimmed)) {
     return false;
   }
+  if (isInterviewerProceedReply(trimmed)) return true;
   return true;
 }
 
@@ -63,7 +76,6 @@ type Options = {
    */
   liveTextRef?: { current: string };
   prefs: Prefs | null;
-  onTranscript: (entry: TranscriptEntry) => void;
   onLiveQuestion: (question: string) => void;
   /** Fired whenever accumulated interviewer speech text changes (for early Ctrl+Enter). */
   onUtteranceReady?: (question: string) => void;
@@ -78,6 +90,8 @@ type Speculative = {
   promise: Promise<string>;
   text: string;
   done: boolean;
+  /** Abort the HTTP STT call when this peek is superseded or consumed. */
+  controller: AbortController;
 };
 
 export function useAudioTranscription({
@@ -90,7 +104,6 @@ export function useAudioTranscription({
   flushEpoch = 0,
   liveTextRef,
   prefs,
-  onTranscript,
   onLiveQuestion,
   onUtteranceReady,
   onHearing,
@@ -107,15 +120,15 @@ export function useAudioTranscription({
   const pendingFlushRef = useRef(false);
   const lastFlushEpochRef = useRef(0);
   const runFlushRef = useRef<(() => Promise<void>) | null>(null);
+  /** Second VAD clip arrived before the first STT finished — hold "and …" until the head lands. */
+  const orphanTailRef = useRef("");
 
-  const onTranscriptRef = useRef(onTranscript);
   const onLiveQuestionRef = useRef(onLiveQuestion);
   const onUtteranceReadyRef = useRef(onUtteranceReady);
   const onHearingRef = useRef(onHearing);
   const onTranscribingRef = useRef(onTranscribing);
   const prefsRef = useRef(prefs);
   const liveTextRefInternal = useRef(liveTextRef);
-  onTranscriptRef.current = onTranscript;
   onLiveQuestionRef.current = onLiveQuestion;
   onUtteranceReadyRef.current = onUtteranceReady;
   onHearingRef.current = onHearing;
@@ -129,7 +142,9 @@ export function useAudioTranscription({
     lastQuestionTextRef.current = null;
     sentenceRef.current = "";
     lastChunkAtRef.current = 0;
+    speculativeRef.current?.controller.abort();
     speculativeRef.current = null;
+    orphanTailRef.current = "";
   }, [resetEpoch]);
 
   useEffect(() => {
@@ -137,7 +152,9 @@ export function useAudioTranscription({
     // Drop the current utterance only — poll loop restarts via interruptEpoch dep below.
     sentenceRef.current = "";
     lastChunkAtRef.current = 0;
+    speculativeRef.current?.controller.abort();
     speculativeRef.current = null;
+    orphanTailRef.current = "";
     void discardAudioChunk(0).catch(() => undefined);
   }, [interruptEpoch]);
 
@@ -149,7 +166,9 @@ export function useAudioTranscription({
     lastQuestionTextRef.current = trimmed;
     sentenceRef.current = "";
     lastChunkAtRef.current = 0;
+    speculativeRef.current?.controller.abort();
     speculativeRef.current = null;
+    orphanTailRef.current = "";
     if (liveTextRefInternal.current) liveTextRefInternal.current.current = "";
     // Clear buffered speech from the answered ask so the next question starts clean.
     void discardAudioChunk(0).catch(() => undefined);
@@ -166,6 +185,7 @@ export function useAudioTranscription({
   useEffect(() => {
     if (!enabled || paused || !prefs) {
       sessionGenRef.current += 1;
+      speculativeRef.current?.controller.abort();
       speculativeRef.current = null;
       runFlushRef.current = null;
       busyRef.current = false;
@@ -199,23 +219,57 @@ export function useAudioTranscription({
      */
     const ingestSpeech = (text: string, speechAt = Date.now()) => {
       if (!stillActive()) return;
-      const trimmed = text.trim();
+      let trimmed = text.trim();
       if (!trimmed || isWhisperHallucination(trimmed)) return;
+
+      const prevSentence = sentenceRef.current;
+
+      // Tail clip finished STT first — never paint "and regular synchronous…" alone.
+      if (isSplitQuestionTail(trimmed) && !prevSentence) {
+        orphanTailRef.current = trimmed;
+        lastChunkAtRef.current = speechAt;
+        return;
+      }
+
+      // STT/VAD split: "Yes," then "N is up to 100000…" — hold tail until head lands.
+      if (
+        isConstraintAnswerTail(trimmed) &&
+        !prevSentence &&
+        !lastQuestionTextRef.current
+      ) {
+        orphanTailRef.current = trimmed;
+        lastChunkAtRef.current = speechAt;
+        return;
+      }
+
+      if (orphanTailRef.current && !isSplitQuestionTail(trimmed)) {
+        trimmed = mergeUtterance(trimmed, orphanTailRef.current);
+        orphanTailRef.current = "";
+      }
+
+      // Clip 1 was bare "yes" — stitch constraint tail from clip 2.
+      if (prevSentence && isBareInterviewerAck(prevSentence) && (isConstraintAnswerTail(trimmed) || looksLikeInterviewerConstraintSpeech(trimmed))) {
+        trimmed = mergeUtterance(prevSentence, trimmed);
+      }
 
       // Soft gate for first paint — allow 2+ word partials onto the Q section ASAP.
       // Old 3-word noise filter hid early streaming STT tokens for seconds.
       const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
+      const proceedOrFollowUp =
+        isInterviewerProceedReply(trimmed) ||
+        (Boolean(lastQuestionTextRef.current) &&
+          isFollowUpQuestion(trimmed, lastQuestionTextRef.current));
       if (
         !sentenceRef.current &&
         !trimmed.includes("?") &&
         wordCount < 2 &&
+        !proceedOrFollowUp &&
         (isNoiseTranscription(trimmed) || trimmed.length < 8)
       ) {
         return;
       }
 
       const recent = speechAt - lastChunkAtRef.current < CONTINUE_WINDOW_MS;
-      const prevSentence = sentenceRef.current;
       const lastAnswered = lastQuestionTextRef.current || "";
       const extendsLastAnswer =
         Boolean(lastAnswered) && isQuestionExtension(lastAnswered, trimmed);
@@ -251,11 +305,6 @@ export function useAudioTranscription({
         sentenceRef.current = trimmed;
         lastChunkAtRef.current = speechAt;
         publishUtterance(sentenceRef.current);
-        onTranscriptRef.current({
-          text: sentenceRef.current,
-          at: Date.now(),
-          role: "interviewer",
-        });
         return;
       }
 
@@ -285,20 +334,20 @@ export function useAudioTranscription({
         Boolean(lastAnswered) &&
         !prevSentence &&
         !extendsLastAnswer &&
-        !followUpToLast;
+        !followUpToLast &&
+        !isSplitQuestionTail(trimmed);
 
       sentenceRef.current =
         shouldMerge && !startsFreshAfterAnswer
           ? mergeUtterance(prevSentence, trimmed)
           : trimmed;
+      if (orphanTailRef.current && isUtteranceContinuation(sentenceRef.current, orphanTailRef.current)) {
+        sentenceRef.current = mergeUtterance(sentenceRef.current, orphanTailRef.current);
+        orphanTailRef.current = "";
+      }
       lastChunkAtRef.current = speechAt;
 
       publishUtterance(sentenceRef.current);
-      onTranscriptRef.current({
-        text: sentenceRef.current,
-        at: Date.now(),
-        role: "interviewer",
-      });
     };
 
     let hearing = false;
@@ -325,6 +374,8 @@ export function useAudioTranscription({
     const transcribeText = async (
       audioBase64: string,
       onPartial?: (text: string) => void,
+      previewTail = false,
+      signal?: AbortSignal,
     ) => {
       const currentPrefs = prefsRef.current;
       if (!currentPrefs) return "";
@@ -334,6 +385,11 @@ export function useAudioTranscription({
         audioBase64,
         undefined,
         onPartial,
+        {
+          ...(previewTail ? { previewTail: true } : {}),
+          signal,
+          kind: previewTail ? "peek" : "take",
+        },
       );
       if (import.meta.env.DEV) {
         console.debug(`[audio] STT ${Math.round(performance.now() - t0)}ms →`, text.slice(0, 80));
@@ -353,28 +409,39 @@ export function useAudioTranscription({
     };
 
     const startSpeculative = (audioBase64: string, durationMs: number) => {
+      // Superseded peeks are aborted — otherwise their HTTP STT calls keep
+      // running server-side and compete with the current one.
+      speculativeRef.current?.controller.abort();
       const id = ++specIdRef.current;
+      const controller = new AbortController();
       const slot: Speculative = {
         id,
         durationMs,
         text: "",
         done: false,
         promise: Promise.resolve(""),
+        controller,
       };
       reportTranscribing(true);
-      slot.promise = transcribeText(audioBase64, (partial) => {
+      slot.promise = transcribeText(
+        audioBase64,
+        (partial) => {
         const spec = speculativeRef.current;
         if (!spec || spec.id !== id || !stillActive()) return;
         spec.text = partial;
         if (!partial || isWhisperHallucination(partial)) return;
         // Stream partials to the Q section ASAP (don't wait for final STT).
         ingestSpeech(partial);
-      })
+      },
+        true,
+        controller.signal,
+      )
         .then((text) => {
           acceptPeekText(id, text);
           return text;
         })
         .catch((err) => {
+          if (controller.signal.aborted) return "";
           if (import.meta.env.DEV) console.warn("[audio] peek transcribe failed:", err);
           if (speculativeRef.current?.id === id) speculativeRef.current = null;
           return "";
@@ -394,27 +461,79 @@ export function useAudioTranscription({
     const resolveTranscript = async (
       chunk: { audioBase64: string; durationMs: number },
       spec: Speculative | null,
+      onFreshPartial?: (text: string) => void,
     ) => {
       if (!spec) {
-        return transcribeText(chunk.audioBase64);
+        // Stream the final take too — first partial paints the Q section
+        // ~1s earlier than waiting for the non-streaming final result.
+        return transcribeText(chunk.audioBase64, onFreshPartial);
       }
 
-      const peekText = spec.done ? spec.text : await spec.promise;
+      const partial = spec.text?.trim() || "";
       const longerBy = chunk.durationMs - spec.durationMs;
+      const peekLooksCut =
+        Boolean(partial) &&
+        (isTruncatedQuestion(partial) || isIncompleteCodingPrompt(partial));
 
-      // Prefer peek when take barely grew (mostly silence pad) and peek has real text.
-      if (peekText && longerBy <= SPECULATIVE_DURATION_SLACK_MS) {
-        return peekText;
+      // Complete peek only when take did not grow — otherwise full clip may include the rest of the ask.
+      if (
+        partial &&
+        !peekLooksCut &&
+        isCompleteSpokenQuestion(partial) &&
+        longerBy <= SPECULATIVE_DURATION_SLACK_MS
+      ) {
+        return partial;
       }
 
-      if (longerBy > SPECULATIVE_DURATION_SLACK_MS || !peekText) {
+      const peekText = partial || (spec.done ? spec.text : "");
+      const trimmed = peekText.trim();
+
+      // In-flight peek on a barely-grown clip: awaiting its single result is
+      // faster than abort + fresh full transcribe (aborted calls keep
+      // competing server-side and slowed the real take to ~6s).
+      if (!spec.done && longerBy <= SPECULATIVE_DURATION_SLACK_MS) {
+        const awaited = (await spec.promise).trim();
+        if (
+          awaited &&
+          !(isTruncatedQuestion(awaited) || isIncompleteCodingPrompt(awaited))
+        ) {
+          return awaited;
+        }
+      }
+      // Clip grew well past the peek (or peek failed) — stop wasting its call.
+      spec.controller.abort();
+      const cut =
+        Boolean(trimmed) &&
+        (isTruncatedQuestion(trimmed) || isIncompleteCodingPrompt(trimmed));
+
+      if (
+        trimmed &&
+        !cut &&
+        isCompleteSpokenQuestion(trimmed) &&
+        longerBy <= SPECULATIVE_DURATION_SLACK_MS
+      ) {
+        return trimmed;
+      }
+
+      if (trimmed && longerBy <= SPECULATIVE_DURATION_SLACK_MS && !cut) {
+        return trimmed;
+      }
+
+      if (longerBy > SPECULATIVE_DURATION_SLACK_MS || !trimmed) {
         if (import.meta.env.DEV) {
           console.debug(`[audio] peek stale (+${longerBy}ms) — fresh STT only`);
         }
-        return transcribeText(chunk.audioBase64);
+        return transcribeText(chunk.audioBase64, onFreshPartial);
       }
 
-      return peekText || transcribeText(chunk.audioBase64);
+      return trimmed || transcribeText(chunk.audioBase64, onFreshPartial);
+    };
+
+    const peekReusable = (peekText: string, spec: Speculative, chunkMs: number) => {
+      if (!peekText.trim()) return false;
+      if (isTruncatedQuestion(peekText) || isIncompleteCodingPrompt(peekText)) return false;
+      if (!isCompleteSpokenQuestion(peekText)) return false;
+      return chunkMs - spec.durationMs <= SPECULATIVE_DURATION_SLACK_MS;
     };
 
     const runFlush = async () => {
@@ -425,6 +544,7 @@ export function useAudioTranscription({
       const speechAt = Date.now();
       try {
         const spec = speculativeRef.current;
+        const peekDraft = spec?.text?.trim() || "";
         // Ctrl+Enter: take buffered speech now (no silence wait), then STT.
         // Prefer peek only when take barely grew — never discard a longer clip.
         const chunk = await forceTakeAudioChunk(MIN_SPEECH_MS);
@@ -432,14 +552,27 @@ export function useAudioTranscription({
 
         if (chunk?.audioBase64) {
           reportHearing(true);
+          const specForResolve = speculativeRef.current;
           speculativeRef.current = null;
-          const text = await resolveTranscript(chunk, spec);
+          specForResolve?.controller.abort();
+          if (specForResolve && peekDraft && peekReusable(peekDraft, specForResolve, chunk.durationMs)) {
+            ingestSpeech(peekDraft, speechAt);
+            return;
+          }
+          const text = await resolveTranscript(chunk, specForResolve ?? spec, (partial) =>
+            ingestSpeech(partial, speechAt),
+          );
           if (!stillActive() || !text) return;
           ingestSpeech(text, speechAt);
           return;
         }
 
         // Buffer still below min — reuse peek so Ctrl+Enter isn't a no-op.
+        if (peekDraft) {
+          speculativeRef.current = null;
+          ingestSpeech(peekDraft, speechAt);
+          return;
+        }
         if (spec?.done && spec.text.trim()) {
           speculativeRef.current = null;
           ingestSpeech(spec.text, speechAt);
@@ -461,7 +594,7 @@ export function useAudioTranscription({
     };
     runFlushRef.current = () => runFlush();
 
-    const tick = async () => {
+    const tickInner = async () => {
       const currentPrefs = prefsRef.current;
       if (!stillActive() || busyRef.current || !currentPrefs) return;
 
@@ -477,12 +610,17 @@ export function useAudioTranscription({
         reportHearing(true);
         busyRef.current = true;
         reportTranscribing(true);
-        // Stamp before STT — continue-window must survive slow Whisper on long clips.
+        // Stamp before STT — continue-window must survive a slow transcript on long clips.
         const speechAt = Date.now();
         try {
           const spec = speculativeRef.current;
+          if (spec?.text?.trim()) {
+            ingestSpeech(spec.text, speechAt);
+          }
           speculativeRef.current = null;
-          const text = await resolveTranscript(chunk, spec);
+          const text = await resolveTranscript(chunk, spec, (partial) =>
+            ingestSpeech(partial, speechAt),
+          );
           if (!stillActive() || !text) return;
           ingestSpeech(text, speechAt);
         } catch (err) {
@@ -506,15 +644,24 @@ export function useAudioTranscription({
       }
 
       // Prefer near-end silence peek; else mid-speech progress peek for early Q text.
-      const silencePeek = await peekAudioChunk(MIN_SPEECH_MS);
-      const progressPeek =
-        silencePeek?.audioBase64
-          ? null
-          : await peekProgressAudioChunk(EARLY_PEEK_MIN_MS);
-      const peek = silencePeek?.audioBase64 ? silencePeek : progressPeek;
+      // This runs every POLL_MS, so only ask Rust to copy + encode + ship the audio
+      // when it would actually start a new STT (speech grew enough past the last
+      // peek). Otherwise it answers "speech present, nothing new" with an empty
+      // payload — the old code shipped 100–300KB of base64 audio per tick and
+      // threw it away, which kept the main window's JS thread (stream parsing,
+      // overlay emits) busy while the answer was streaming.
+      const minDuration = spec ? spec.durationMs + PEEK_REFRESH_GROWTH_MS : undefined;
+      const silencePeek = await peekAudioChunk(MIN_SPEECH_MS, minDuration);
+      // Empty silence stubs ("speech grew but not enough for refresh") must not
+      // block progress peek — mid-speech STT would stall until a long pause.
+      const progressPeek = silencePeek?.audioBase64
+        ? null
+        : await peekProgressAudioChunk(EARLY_PEEK_MIN_MS, minDuration);
+      const peek = silencePeek?.audioBase64 ? silencePeek : progressPeek ?? silencePeek;
       if (!stillActive()) return;
-      if (!peek?.audioBase64) {
+      if (!peek) {
         if (spec?.done && spec.text) {
+          ingestSpeech(spec.text);
           if (!busyRef.current) reportTranscribing(false);
           reportHearing(false);
           return;
@@ -526,10 +673,25 @@ export function useAudioTranscription({
 
       reportHearing(true);
       // Refresh speculative when speech grew — old peek used to freeze Q text until silence.
-      if (!spec || peek.durationMs > spec.durationMs + PEEK_REFRESH_GROWTH_MS) {
+      if (peek.audioBase64 && (!spec || peek.durationMs > spec.durationMs + PEEK_REFRESH_GROWTH_MS)) {
         startSpeculative(peek.audioBase64, peek.durationMs);
-      } else if (!busyRef.current && spec.done) {
+      } else if (!busyRef.current && spec?.done) {
         reportTranscribing(false);
+      }
+    };
+
+    // Single-flight: overlapping async ticks used to both pass the
+    // "no in-flight peek" check during their IPC awaits and each start a
+    // speculative STT — the extras were aborted (server logs them as
+    // "(empty)") and competed with the real call and the solve stream.
+    let tickActive = false;
+    const tick = async () => {
+      if (tickActive) return;
+      tickActive = true;
+      try {
+        await tickInner();
+      } finally {
+        tickActive = false;
       }
     };
 
@@ -542,7 +704,9 @@ export function useAudioTranscription({
       busyRef.current = false;
       sentenceRef.current = "";
       lastChunkAtRef.current = 0;
+      speculativeRef.current?.controller.abort();
       speculativeRef.current = null;
+      orphanTailRef.current = "";
       runFlushRef.current = null;
       if (hearing) onHearingRef.current?.(false);
       onTranscribingRef.current?.(false);

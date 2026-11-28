@@ -1,3 +1,4 @@
+import { istWallClockDate } from "@/lib/ist-now";
 import { prisma } from "@/lib/prisma";
 
 /** Record a completed AI solve for daily charts (no balance wallet). */
@@ -6,23 +7,33 @@ export async function recordAiUsage(options: {
   model: string;
   inputTokens?: number;
   outputTokens?: number;
+  cachedInputTokens?: number;
+  taskCategory?: string;
   creditsUsed?: number;
   accessLevel?: "full" | "explore";
   error?: string;
   id?: string;
 }) {
-  return prisma.aiUsage.create({
+  const row = await prisma.aiUsage.create({
     data: {
       ...(options.id ? { id: options.id } : {}),
       userId: options.userId,
       model: options.model,
       inputTokens: options.inputTokens ?? 0,
       outputTokens: options.outputTokens ?? 0,
+      cachedInputTokens: options.cachedInputTokens ?? 0,
+      taskCategory: options.taskCategory ?? null,
       creditsUsed: options.creditsUsed ?? 0,
       accessLevel: options.accessLevel ?? "full",
       error: options.error,
     },
   });
+  if (options.inputTokens || options.outputTokens) {
+    console.info(
+      `[usage] model=${options.model} task=${options.taskCategory ?? "—"} in=${options.inputTokens ?? 0} cached=${options.cachedInputTokens ?? 0} out=${options.outputTokens ?? 0} credits=${options.creditsUsed ?? 0}`,
+    );
+  }
+  return row;
 }
 
 export type DailyUsagePoint = {
@@ -54,7 +65,7 @@ export async function dailyUsageByDay(
 ): Promise<DailyUsagePoint[]> {
   const endKey = istTodayKey();
   const startKey = addIstDays(endKey, -(days - 1));
-  const since = new Date(`${startKey}T00:00:00+05:30`);
+  const since = istWallClockDate(new Date(`${startKey}T00:00:00+05:30`));
 
   const map = new Map<
     string,
@@ -79,7 +90,7 @@ export async function dailyUsageByDay(
 
   const aggregated = await prisma.$queryRaw<AggRow[]>`
     SELECT
-      to_char(("createdAt" AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD') AS date,
+      to_char("createdAt", 'YYYY-MM-DD') AS date,
       COALESCE(SUM("creditsUsed"), 0)::int AS credits_used,
       COUNT(*)::int AS solves,
       COALESCE(SUM(CASE WHEN "accessLevel" = 'explore' THEN 1 ELSE 0 END), 0)::int AS explore_solves,

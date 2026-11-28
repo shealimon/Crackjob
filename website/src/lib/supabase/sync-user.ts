@@ -1,4 +1,5 @@
 import type { User as SupabaseUser } from "@supabase/supabase-js";
+import { istWallClockDate } from "@/lib/ist-now";
 import { prisma } from "@/lib/prisma";
 import { displayNameFromProfile, ensureUserBundle } from "@/lib/user-bundle";
 
@@ -47,7 +48,7 @@ export async function syncPrismaUserFromSupabase(
     null;
 
   const emailVerified = authUser.email_confirmed_at
-    ? new Date(authUser.email_confirmed_at)
+    ? istWallClockDate(new Date(authUser.email_confirmed_at))
     : null;
 
   const existing = await prisma.user.findUnique({
@@ -129,7 +130,7 @@ export async function syncPrismaUserFromSupabase(
         create: {
           plan: "free",
           status: "active",
-          startsAt: new Date(),
+          startsAt: istWallClockDate(),
           endsAt: null,
         },
       },

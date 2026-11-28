@@ -56,6 +56,15 @@ export function QuestionsIcon({ className }: IconProps) {
   );
 }
 
+export function QuestionsAllIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path d="M8 5h9a2 2 0 0 1 2 2v11" strokeLinecap="round" />
+      <path d="M5 8h10a2 2 0 0 1 2 2v9l-3-2-3 2-3-2-3 2V10a2 2 0 0 1 2-2z" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function DownloadIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">

@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import type { Prefs, UserProfile } from "../lib/types";
 import { desktopEmailLogin } from "../lib/api";
-import { loadPrefs, quitApp, savePrefs } from "../lib/tauri";
+import { getSystemIpAddress, loadPrefs, quitApp, savePrefs } from "../lib/tauri";
 
 type Props = {
   prefs: Prefs;
@@ -112,7 +112,8 @@ export function DesktopLoginForm({ prefs, onSuccess, onQuit }: Props) {
 
     setPending(true);
     try {
-      const result = await desktopEmailLogin(prefs, trimmed, password);
+      const ipAddress = await getSystemIpAddress();
+      const result = await desktopEmailLogin(prefs, trimmed, password, ipAddress);
       const nextPrefs = await savePrefs({
         ...prefs,
         token: result.token,

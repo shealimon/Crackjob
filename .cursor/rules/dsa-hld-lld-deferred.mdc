@@ -1,0 +1,28 @@
+---
+description: DEFERRED — do not change DSA / HLD / LLD interview logic unless user explicitly asks
+globs: website/src/lib/interview-round-strategy.ts,website/src/lib/solve-routing.ts,website/src/lib/ai.ts,website/src/lib/prompts.ts,website/src/lib/interview-round-*.verify.ts,website/src/lib/solve-routing.verify.ts
+alwaysApply: true
+---
+
+# DEFERRED: DSA / HLD / LLD — no changes unless explicitly requested
+
+User is reviewing rounds one-by-one. **HR / tech screen / behavioral / etc. may change; DSA, HLD, and LLD are deferred.**
+
+## Do not modify (unless the user query clearly asks for DSA, HLD, or LLD)
+
+- Coding / DSA phased turns (`resolveCodingInterviewTurn`, `buildDsaCodingUserMandatoryBlock`, clarify/continue caps)
+- System design / HLD (`resolveSystemDesignInterviewTurn`, HLD steps, ~50–90 word first turn, thread continuity)
+- LLD / machine coding (`resolveLldInterviewTurn`, LLD stages, thread continuity)
+- DSA/HLD/LLD routing in `solve-routing.ts` (`looksLikeCodingDsaQuestion`, `looksLikePhasedInterviewFollowUp`, proceed-after-clarify, effective round for phased threads)
+- Shared caps in `ai.ts` that are **only** for `coding_dsa`, `system_design`, or `lld` branches in `pushInterviewRoundMandatoryBlocks`
+- DSA/HLD/LLD verify fixtures and asserts
+
+## Allowed without touching DSA/HLD/LLD
+
+- HR / recruiter screening, technical screening, behavioral, leadership, hiring manager, client, project deep dive
+- Global rules (`ANSWER_SCOPE`, experience calibration) if they do not special-case or rewrite DSA/HLD/LLD blocks
+- Desktop, WDA, capture — separate locked rules
+
+## When user later says to update DSA / HLD / LLD
+
+Treat that as an explicit exception to this rule for that task only.

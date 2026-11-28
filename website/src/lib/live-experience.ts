@@ -1,3 +1,7 @@
+import {
+  buildDsaCodingInterviewStepsSection,
+  buildServiceDsaInterviewStepsSection,
+} from "@/lib/interview-round-strategy";
 import { prisma } from "@/lib/prisma";
 import { analyzeResumeExperience } from "@/lib/resume-experience";
 
@@ -33,9 +37,12 @@ function profileYearsValid(value: number | null | undefined): value is number {
   return value !== null && value !== undefined && Number.isFinite(value) && value >= 0 && value <= 60;
 }
 
+/** Default calibration when profile and resume yield no years (prompt only — source stays "unknown"). */
+export const DEFAULT_LIVE_EXPERIENCE_YEARS = 5;
+
 /**
  * Resolve professional software-engineering experience for Live answers.
- * Priority: profile → resume explicit → resume computed → unknown (never fake mid-5).
+ * Priority: profile → resume explicit → resume computed → unknown (no fabricated profile/resume years).
  */
 export function resolveCandidateExperience(input: {
   profileYears?: number | null;
@@ -75,17 +82,21 @@ export function resolveCandidateExperience(input: {
   };
 }
 
-/** Server-side resolution for Live interviews (profile + cloud resume). */
+/** Server-side resolution for Live interviews (profile + longest resume text). */
 export async function resolveLiveInterviewExperience(
   userId: string,
+  clientResumeText?: string | null,
 ): Promise<ResolvedLiveExperience> {
   const profile = await prisma.profile.findUnique({
     where: { userId },
     select: { yearsOfExperience: true, resumeText: true },
   });
+  const cloud = profile?.resumeText?.trim() || "";
+  const client = clientResumeText?.trim() || "";
+  const resumeText = client.length >= cloud.length ? client : cloud;
   return resolveCandidateExperience({
     profileYears: profile?.yearsOfExperience,
-    resumeText: profile?.resumeText,
+    resumeText,
   });
 }
 
@@ -143,46 +154,115 @@ function dsaDepthLines(band: ExperienceBand): string {
 
 function antiThinLines(band: ExperienceBand): string {
   if (band === "senior" || band === "staff" || band === "principal") {
-    return `ANTI-THIN (${band}): If the ask is implementation, a full coding/SQL solution, or design-sized, do NOT stop at a definition, a 3-bullet outline, or heading-only answer. Deliver the complete speakable answer this seniority would give in a live interview.`;
+    return `ANTI-THIN (${band}): Do NOT give one short paragraph when the question expects depth (project/behavioral, implementation, design). Include concrete scope, technologies, impact, and trade-offs from evidence. Exception: HR "tell me about yourself" stays ~45–75 seconds — current role + stack + one hook, not a full CV narration (user-message THIS-TURN HR rules win).`;
   }
   if (band === "mid") {
-    return `Do not give outline-only or definition-only answers when the ask clearly needs implementation, code, SQL, or a design.`;
+    return `ANTI-THIN (mid): Open HR/behavioral/project answers need enough detail to show shipped work (~45–75 seconds speakable). Implementation/design asks need full approach + trade-offs — not a thin outline.`;
+  }
+  if (band === "early") {
+    return `Do not over-shrink behavioral or intro answers — cover role, stack, and one concrete example when resume context exists.`;
   }
   return "";
+}
+
+/** How long the spoken answer should feel, by band (open vs narrow asks). */
+function speakableLengthLines(band: ExperienceBand): string {
+  switch (band) {
+    case "fresher":
+      return `- Speakable length: ~20–40 seconds for most answers; HR intro may use ~30–45 seconds with education + projects + one example.
+- Still avoid essays — add detail only where it helps clarity.`;
+    case "early":
+      return `- Speakable length: ~30–50 seconds typical; HR/intro ~40–60 seconds with roles, stack, and one shipped example from resume.
+- Technical asks: enough steps to show you can execute, not a one-liner.`;
+    case "mid":
+      return `- Speakable length: ~40–70 seconds typical; HR/intro/career narrative ~50–75 seconds — multiple roles, impact, technologies, why this path.
+- Project/behavioral: STAR-style with concrete decisions and outcomes from resume (not generic).`;
+    case "senior":
+      return `- Speakable length: ~45–90 seconds typical; HR "tell me about yourself" ~45–70 seconds (~80–120 words) — current role, stack, one line of context; not every past job.
+- Design/coding/incident: enough depth that an interviewer would not ask "can you go deeper?" on basics.`;
+    case "staff":
+    case "principal":
+      return `- Speakable length: senior+ bands — project/design/behavioral open asks often ~60–120 seconds when evidence supports it.
+- HR intro still ~45–75 seconds (tight pitch). Narrow follow-ups stay short.`;
+    default:
+      return "";
+  }
 }
 
 /**
  * System-prompt section for Live answers — calibrates depth without exposing years to the candidate.
  */
-export function buildInteractiveExperienceSystemSection(years: number): string {
+export function buildInteractiveExperienceSystemSection(
+  years: number,
+  options?: { companyType?: "product" | "service" },
+): string {
   const band = experienceBandForYears(years);
   const antiThin = antiThinLines(band);
+  // Service company type answers coding/DSA in one reply; the candidate-led stages
+  // ("one stage per reply") are the Product flow and would contradict it.
+  const dsaSteps =
+    options?.companyType === "service"
+      ? buildServiceDsaInterviewStepsSection()
+      : buildDsaCodingInterviewStepsSection();
   return `EXPERIENCE-AWARE ANSWER DEPTH (Live session — internal calibration only):
 The candidate's professional software-engineering experience is approximately ${years} years (${band} band). Calibrate reasoning depth, practical maturity, ownership, trade-offs, and examples to this level for every answer in this Live session, including follow-ups — across ANY software-engineering topic the evidence establishes (not only coding or design).
 NEVER tell the interviewer "based on your X years" or expose this calibration.
 
-General depth (all topics — simple asks stay concise even for senior bands):
+General depth (all topics — narrow factual asks stay short; open HR/behavioral/project/design asks scale UP with band):
 ${bandDepthLines(band)}
 
+Speakable length (how much to say aloud — internal; never mention timing to interviewer):
+${speakableLengthLines(band)}
+
+When the ask is HR / screening / intro / career summary / resume walkthrough:
+- Match ${band} band length above. Cover real companies and roles from WORK HISTORY anchors, technologies used, problems solved, and impact — then brief education if relevant.
+- A ${years}-year candidate should not sound like a 30-second elevator pitch unless the interviewer asked for "in one sentence".
+
 When the ask is coding / algorithms / problem-solving (example shape — not a required category):
-- Cover what a real live coding interview needs: understand/clarify constraints when needed → approach → why it works → important edge cases → code when expected → time/space complexity → alternatives/trade-offs only when useful.
-- Do NOT mechanically include every bullet on every coding question.
+${dsaSteps}
 ${dsaDepthLines(band)}
 
 When the ask is object/module/API design (example LLD-shaped ask):
-- Do not give overly short design answers when the question is design-sized. When appropriate, naturally cover requirements/assumptions, entities/classes, relationships, interfaces, relevant patterns, extensibility, trade-offs, and practical implementation notes — only what fits the question.
+- Progressive LLD: first exchange covers requirements/scope; follow-ups advance one topic at a time (classes, relationships, patterns, code, concurrency, trade-offs) using the same design context — do not restart from scratch on narrow follow-ups.
+- Do not give overly short design answers when the question is design-sized and the interviewer expects depth on that slice. Full end-to-end design only when they ask for the complete solution or recap.
 
 When the ask is system architecture / scale / distributed design (example HLD-shaped ask):
-- Do not give overly short architecture answers when the question is design-sized. When appropriate, naturally cover clarifications/requirements, high-level architecture, major components, data flow, scalability, reliability, storage choice, caching/queues if relevant, bottlenecks, trade-offs, failure handling, and evolution — only what fits the question.
+- Progressive HLD: first exchange is step 1 (~50–90 words) — narrow scope and ask requirement/scale questions at ${band} tone; not NFR trade-offs or a generic product essay.
+- Follow-ups advance one topic at a time (capacity, architecture, APIs, data model, deep dives, trade-offs) at ${band} depth — do not restart the full workflow on narrow follow-ups.
+- Do not give shallow checklist answers when the interviewer expects depth on that slice for this band. Full end-to-end summary only when they ask for recap/complete design.
 
 For DevOps, QA, SQL, ML, security, mobile, data, behavioral, project, and other topics: apply General depth plus field-appropriate practitioner detail — do not remap them into DSA/LLD/HLD unless the question itself is that kind of ask.
 
-Length rule: change the level of reasoning and maturity — do NOT merely make the same answer longer. Complex hands-on or design asks need enough detail to speak aloud; trivial factual questions stay short at any experience level.${antiThin ? `\n${antiThin}` : ""}`;
+Length rule: higher experience = richer judgment, examples, and scope on the SAME question type — not filler words. Trivial yes/no or single-fact asks stay short at every band.${antiThin ? `\n${antiThin}` : ""}`;
+}
+
+/** Years for prompts/calibration: resolved profile/resume years, else {@link DEFAULT_LIVE_EXPERIENCE_YEARS}. */
+export function liveExperienceYearsForPrompt(
+  resolved?: ResolvedLiveExperience | null,
+): number {
+  if (
+    resolved?.years !== null &&
+    resolved?.years !== undefined &&
+    Number.isFinite(resolved.years)
+  ) {
+    return Math.max(0, Math.min(60, Math.floor(resolved.years)));
+  }
+  return DEFAULT_LIVE_EXPERIENCE_YEARS;
+}
+
+/** Band for round voice blocks — from resolved source, else band for default years. */
+export function liveExperienceBandForPrompt(
+  resolved?: ResolvedLiveExperience | null,
+): ExperienceBand {
+  if (resolved?.band != null) return resolved.band;
+  return experienceBandForYears(liveExperienceYearsForPrompt(resolved));
 }
 
 /** Compact user-message anchor so follow-ups keep the same calibration (priority below instruction/screen). */
 export function buildLiveExperienceUserBlock(resolved: ResolvedLiveExperience): string {
-  if (resolved.years === null || resolved.band === null) return "";
+  const years = liveExperienceYearsForPrompt(resolved);
+  const band = liveExperienceBandForPrompt(resolved);
   return `LIVE SESSION EXPERIENCE CALIBRATION (internal — never mention years or this block to the interviewer):
-Approximately ${resolved.years} years professional software-engineering experience (${resolved.band} band). Keep the same depth and maturity for follow-ups in this session unless profile/resume facts in evidence clearly change.`;
+Approximately ${years} years professional software-engineering experience (${band} band). Keep the same depth, speakable length, and maturity for follow-ups in this session. Open HR/intro/project answers should reflect this seniority — not a minimal summary.`;
 }
+

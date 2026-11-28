@@ -53,24 +53,44 @@ export function MainApp() {
   const toolbarRef = useRef<HTMLElement>(null);
   const settingsCloseTimerRef = useRef<number | null>(null);
   const lastToolbarWidthRef = useRef(0);
+  /** OS file picker steals focus — keep settings mounted until the dialog closes. */
+  const fileDialogOpenRef = useRef(false);
+
+  const cancelCloseSettings = useCallback(() => {
+    if (settingsCloseTimerRef.current !== null) {
+      window.clearTimeout(settingsCloseTimerRef.current);
+      settingsCloseTimerRef.current = null;
+    }
+  }, []);
 
   const openSettings = useCallback(() => {
-    if (settingsCloseTimerRef.current !== null) {
-      window.clearTimeout(settingsCloseTimerRef.current);
-      settingsCloseTimerRef.current = null;
-    }
+    cancelCloseSettings();
     setSettingsOpen(true);
-  }, []);
+  }, [cancelCloseSettings]);
 
   const scheduleCloseSettings = useCallback(() => {
-    if (settingsCloseTimerRef.current !== null) {
-      window.clearTimeout(settingsCloseTimerRef.current);
-    }
+    if (fileDialogOpenRef.current) return;
+    cancelCloseSettings();
     settingsCloseTimerRef.current = window.setTimeout(() => {
       settingsCloseTimerRef.current = null;
+      if (fileDialogOpenRef.current) return;
       setSettingsOpen(false);
     }, 120);
+  }, [cancelCloseSettings]);
+
+  const beginFileDialog = useCallback(async () => {
+    fileDialogOpenRef.current = true;
+    cancelCloseSettings();
+    // Always-on-top covers the native picker unless we drop it for the dialog.
+    await getCurrentWindow().setAlwaysOnTop(false).catch(() => undefined);
+  }, [cancelCloseSettings]);
+
+  const endFileDialog = useCallback(async () => {
+    fileDialogOpenRef.current = false;
+    await getCurrentWindow().setAlwaysOnTop(true).catch(() => undefined);
+    await getCurrentWindow().setFocus().catch(() => undefined);
   }, []);
+
   const session = useInterviewSession();
   const shotFlash = useScreenshotFlash();
   const {
@@ -117,6 +137,7 @@ export function MainApp() {
   useWindowHotkeys({ onCapture, onSolve, onToggle, onReset, onHistory });
 
   const fitToolbarWindow = useCallback(() => {
+    if (needsLogin) return;
     const toolbar = toolbarRef.current;
     if (!toolbar) return;
     // Wrap padding (8px each side) so the pill never clips the settings gear.
@@ -134,11 +155,11 @@ export function MainApp() {
       nextWidth,
       isFirstMeasure ? false : undefined,
     ).catch(() => undefined);
-  }, [settingsOpen]);
+  }, [needsLogin, settingsOpen]);
 
   useLayoutEffect(() => {
     fitToolbarWindow();
-  }, [fitToolbarWindow, interviewOn, audioPaused, audioHearing, audioTranscribing, error]);
+  }, [fitToolbarWindow, needsLogin, interviewOn, audioPaused, audioHearing, audioTranscribing, error]);
 
   // First paint after login/boot: remasure after layout + fonts settle.
   // MSI/WebView2 can paint once at default width before the pill is full width.
@@ -203,18 +224,38 @@ export function MainApp() {
     if (!sawLoginRef.current) return;
     sawLoginRef.current = false;
     // Wait for toolbar paint, then size to content + pin top-center.
-    // Avoids forcing 860px first (that caused a one-time left jump on settings hover).
-    requestAnimationFrame(() => {
-      const toolbar = toolbarRef.current;
-      const nextWidth = toolbar
-        ? Math.ceil(toolbar.getBoundingClientRect().width + 16)
-        : undefined;
-      if (nextWidth && nextWidth > 0) {
-        lastToolbarWidthRef.current = nextWidth;
+    // Retries mirror login expand — WebView2 on a fresh MSI can miss the first rAF.
+    let cancelled = false;
+    const shrinkAfterLogin = async () => {
+      for (const delayMs of [0, 50, 160, 400]) {
+        if (cancelled) return;
+        if (delayMs > 0) {
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, delayMs);
+          });
+        }
+        if (cancelled) return;
+        const toolbar = toolbarRef.current;
+        const nextWidth = toolbar
+          ? Math.ceil(toolbar.getBoundingClientRect().width + 16)
+          : undefined;
+        if (nextWidth && nextWidth > 0) {
+          lastToolbarWidthRef.current = nextWidth;
+        }
+        try {
+          await setToolbarWindowExpanded(false, nextWidth, false);
+          fitToolbarWindow();
+          return;
+        } catch {
+          // invoke bridge may not be ready yet
+        }
       }
-      void setToolbarWindowExpanded(false, nextWidth, false).catch(() => undefined);
-    });
-  }, [needsLogin]);
+    };
+    void shrinkAfterLogin();
+    return () => {
+      cancelled = true;
+    };
+  }, [fitToolbarWindow, needsLogin]);
 
   useEffect(() => {
     return () => {
@@ -250,10 +291,17 @@ export function MainApp() {
   }, [settingsOpen]);
 
   useEffect(() => {
+    if (settingsOpen) return;
+    if (!fileDialogOpenRef.current) return;
+    fileDialogOpenRef.current = false;
+    void getCurrentWindow().setAlwaysOnTop(true).catch(() => undefined);
+  }, [settingsOpen]);
+
+  useEffect(() => {
     if (!settingsOpen) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSettingsOpen(false);
+      if (event.key === "Escape" && !fileDialogOpenRef.current) setSettingsOpen(false);
     };
 
     window.addEventListener("keydown", onKeyDown);
@@ -267,7 +315,7 @@ export function MainApp() {
 
     void getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
-        if (!focused) setSettingsOpen(false);
+        if (!focused && !fileDialogOpenRef.current) setSettingsOpen(false);
       })
       .then((dispose) => {
         unlisten = dispose;
@@ -404,6 +452,8 @@ export function MainApp() {
             prefs={prefs}
             user={user}
             onPersist={(next) => void persist(next)}
+            onFileDialogStart={beginFileDialog}
+            onFileDialogEnd={endFileDialog}
             onLogout={() => {
               setSettingsOpen(false);
               void logout();

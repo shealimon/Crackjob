@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import { DEMO_USER, FREE_LIMIT_UPGRADE_MSG, FREE_PARTIAL_UPGRADE_MSG } from "../lib/constants";
 import {
@@ -9,6 +9,7 @@ import {
   isAbortError,
   mergeAccessIntoUser,
   syncInterviewDays,
+  warmServer,
   withDesktopSessionRetry,
   type StreamAnalyzeEvent,
 } from "../lib/api";
@@ -22,12 +23,16 @@ import {
   unsyncedDates,
 } from "../lib/interviewHistory";
 import {
+  buildThreadConversationContext,
   isGenericQuestionLabel,
   shouldAttachConversationContext,
   shouldContinueLastThread,
+  isBareInterviewerAck,
+  isInterviewerProceedReply,
   isNoiseTranscription,
   isQuestionExtension,
   isSameSpokenQuestion,
+  isSplitQuestionTail,
   isSubstantialQuestion,
   isTruncatedQuestion,
   isUtteranceContinuation,
@@ -35,6 +40,7 @@ import {
   mergeUtterance,
   normalizeUtterance,
   pickDisplayQuestion,
+  shouldAttachResumeForQuestion,
   refersToOnScreenQuestion,
   stripRepeatedQuestion,
 } from "../lib/interviewSpeech";
@@ -96,7 +102,7 @@ import {
   stopSystemAudio,
   toggleOverlay as toggleAppVisibility,
 } from "../lib/tauri";
-import type { AudioStatus, AnswerEntry, OverlayPayload, Prefs, SolveResult, TranscriptEntry, UserProfile } from "../lib/types";
+import type { AudioStatus, AnswerEntry, OverlayPayload, Prefs, SolveResult, UserProfile } from "../lib/types";
 
 function emptyResult(): SolveResult {
   return {
@@ -131,7 +137,6 @@ export function useInterviewSession() {
   const [audio, setAudio] = useState<AudioStatus | null>(null);
   const [audioHearing, setAudioHearing] = useState(false);
   const [audioTranscribing, setAudioTranscribing] = useState(false);
-  const [transcripts, setTranscripts] = useState<TranscriptEntry[]>([]);
   const [boot, setBoot] = useState("Loading…");
   const [interactiveHandsOn, setInteractiveHandsOn] = useState(false);
 
@@ -147,7 +152,6 @@ export function useInterviewSession() {
     createInteractiveCapturePolicy(),
   );
   const analyzingRef = useRef(false);
-  const transcriptsRef = useRef<TranscriptEntry[]>([]);
   const answerHistoryRef = useRef<AnswerEntry[]>([]);
   /** Same interview across Start/Stop until logout/quit. */
   const interviewSessionIdRef = useRef<string | null>(null);
@@ -158,7 +162,6 @@ export function useInterviewSession() {
   prefsRef.current = prefs;
   userRef.current = user;
   lastResultRef.current = lastResult;
-  transcriptsRef.current = transcripts;
   interviewOnRef.current = interviewOn;
   interactiveHandsOnRef.current = interactiveHandsOn;
 
@@ -235,7 +238,6 @@ export function useInterviewSession() {
   const overlayMeta = useCallback(
     () =>
       ({
-        transcripts: transcriptsRef.current,
         listening: interviewOnRef.current && !audioPausedRef.current,
         audioHearing: audioHearingRef.current,
         audioTranscribing: audioTranscribingRef.current,
@@ -255,7 +257,6 @@ export function useInterviewSession() {
         ...overlayMeta(),
         ...payload,
         answerHistory: answerHistoryRef.current,
-        transcripts: transcriptsRef.current,
         listening: interviewOnRef.current && !audioPausedRef.current,
         audioHearing: audioHearingRef.current,
         audioTranscribing: audioTranscribingRef.current,
@@ -324,7 +325,6 @@ export function useInterviewSession() {
         if (current) {
           void pushOverlay({
             mode: current.mode,
-            companyPack: current.companyPack,
             hasScreenshot: true,
             creditBalance: userRef.current?.creditBalance,
             ...overlayMeta(),
@@ -485,6 +485,8 @@ export function useInterviewSession() {
   }, []);
 
   const buildConversationContext = useCallback((_newQuestion?: string) => {
+    // Same-thread chain (latest + verified continuations, max 3 pairs) — older
+    // topics stop the walk, so unrelated threads cannot bleed into a follow-up.
     const entries = answerHistoryRef.current
       .filter(
         (entry) =>
@@ -493,22 +495,12 @@ export function useInterviewSession() {
           entry.result.solution.trim() &&
           !isGenericQuestionLabel(entry.question),
       )
-      // Only the latest answered Q&A — older threads were bleeding into follow-ups.
-      .slice(0, 1);
-    if (!entries.length) return undefined;
-
-    const lines = [
-      "PRIOR Q&A (latest topic only — the new ask continues THIS thread; answer only what was just asked; ignore any older unrelated problems):",
-    ];
-    for (let i = entries.length - 1; i >= 0; i -= 1) {
-      const entry = entries[i];
-      const maxChars = 2200;
-      lines.push(`Q: ${entry.question}`);
-      const compact = entry.result.solution.replace(/\s+/g, " ").trim();
-      lines.push(`A: ${compact.length > maxChars ? `${compact.slice(0, maxChars)}…` : compact}`);
-      lines.push("");
-    }
-    return lines.join("\n").trim();
+      .map((entry) => ({
+        question: entry.question,
+        answer: entry.result.solution,
+        hadScreen: entry.source === "screenshot",
+      }));
+    return buildThreadConversationContext(entries);
   }, []);
 
   const upsertLiveQuestion = useCallback(
@@ -518,7 +510,24 @@ export function useInterviewSession() {
       if (!trimmed || isWhisperHallucination(trimmed)) return;
       const current = prefsRef.current;
       if (!current) return;
-      heldCombineVoiceRef.current = { text: trimmed, at: Date.now() };
+
+      const draftId = liveDraftIdRef.current;
+      const existingDraft = draftId
+        ? answerHistoryRef.current.find((entry) => entry.id === draftId && entry.questionStreaming)
+        : null;
+
+      // Never open a draft from a VAD tail clip alone — wait for the question head.
+      if (isSplitQuestionTail(trimmed) && !existingDraft) return;
+
+      const displayText =
+        existingDraft &&
+        normalizeUtterance(trimmed) !== normalizeUtterance(existingDraft.question) &&
+        (isSplitQuestionTail(trimmed) ||
+          isUtteranceContinuation(existingDraft.question, trimmed))
+          ? mergeUtterance(existingDraft.question, trimmed)
+          : trimmed;
+
+      heldCombineVoiceRef.current = { text: displayText, at: Date.now() };
 
       const isStaleAnswered = () => {
         const key = normalizeUtterance(trimmed);
@@ -539,37 +548,34 @@ export function useInterviewSession() {
         );
       };
 
-      const draftId = liveDraftIdRef.current;
-      const existingDraft = draftId
-        ? answerHistoryRef.current.find((entry) => entry.id === draftId && entry.questionStreaming)
-        : null;
-
       // Only auto-answer when user already pressed Ctrl+Enter (pending), never on STT alone.
       const canAutoAnswerPending = (text: string) => {
         if (isStaleAnswered()) return false;
         const t = text.trim();
-        if (!t || t.length < 6) return false;
+        if (!t) return false;
+        if (isInterviewerProceedReply(t)) return true;
+        if (t.length < 6) return false;
         if (isWhisperHallucination(t) || isNoiseTranscription(t)) return false;
         return true;
       };
 
       if (existingDraft) {
-        if (normalizeUtterance(trimmed) === normalizeUtterance(existingDraft.question)) {
+        if (normalizeUtterance(displayText) === normalizeUtterance(existingDraft.question)) {
           const pendingAt = pendingVoiceSolveRef.current;
           if (
             pendingAt &&
             Date.now() - pendingAt < PENDING_VOICE_SOLVE_MS &&
-            canAutoAnswerPending(trimmed)
+            canAutoAnswerPending(displayText)
           ) {
             pendingVoiceSolveRef.current = null;
             queueMicrotask(() => {
-              answerVoiceQuestionRef.current(trimmed, draftId ?? undefined, true);
+              answerVoiceQuestionRef.current(displayText, draftId ?? undefined, true);
             });
           }
           return;
         }
         answerHistoryRef.current = answerHistoryRef.current.map((entry) =>
-          entry.id === draftId ? { ...entry, question: trimmed } : entry,
+          entry.id === draftId ? { ...entry, question: displayText } : entry,
         );
       } else {
         const id = `draft-${Date.now()}`;
@@ -577,7 +583,7 @@ export function useInterviewSession() {
         answerHistoryRef.current = [
           {
             id,
-            question: trimmed,
+            question: displayText,
             result: emptyResult(),
             at: Date.now(),
             questionStreaming: true,
@@ -592,7 +598,6 @@ export function useInterviewSession() {
       setError(null);
       void pushOverlay({
         mode: current.mode,
-        companyPack: current.companyPack,
         focusResponse: true,
         error: null,
         creditBalance: userRef.current?.creditBalance,
@@ -600,17 +605,39 @@ export function useInterviewSession() {
         ...overlayMeta(),
       });
 
+      const priorAnsweredQ = answerHistoryRef.current.find(
+        (entry) =>
+          !entry.streaming &&
+          !entry.questionStreaming &&
+          entry.result.solution.trim() &&
+          !isGenericQuestionLabel(entry.question),
+      )?.question;
+      if (
+        isInterviewerProceedReply(displayText) &&
+        !isBareInterviewerAck(displayText) &&
+        priorAnsweredQ &&
+        shouldAttachConversationContext({
+          questionText: displayText,
+          priorQuestion: priorAnsweredQ,
+          lastSolveHadScreen: lastSolveHadScreenRef.current,
+        })
+      ) {
+        queueMicrotask(() => {
+          answerVoiceQuestionRef.current(displayText, liveDraftIdRef.current ?? undefined, true);
+        });
+      }
+
       // Ctrl+Enter was pressed early — answer once STT text is ready (not before).
       const pendingAt = pendingVoiceSolveRef.current;
       if (
         pendingAt &&
         Date.now() - pendingAt < PENDING_VOICE_SOLVE_MS &&
-        canAutoAnswerPending(trimmed)
+        canAutoAnswerPending(displayText)
       ) {
         pendingVoiceSolveRef.current = null;
         const id = liveDraftIdRef.current;
         queueMicrotask(() => {
-          answerVoiceQuestionRef.current(trimmed, id ?? undefined, true);
+          answerVoiceQuestionRef.current(displayText, id ?? undefined, true);
         });
       }
     },
@@ -681,7 +708,6 @@ export function useInterviewSession() {
         setOverlayOn(true);
         void pushOverlay({
           mode: current.mode,
-          companyPack: current.companyPack,
           analyzing: false,
           streaming: false,
           error: message,
@@ -811,19 +837,19 @@ export function useInterviewSession() {
       void showOverlay().catch(() => undefined);
       setOverlayOn(true);
       // Prepare request body before overlay IPC; fetch starts next (overlay is fire-and-forget).
-      // Chat/paste: never attach resume. Voice/audio: always send resume (HR / projects).
-      // Screenshot / Interactive: omit resume (vision TTFT + hands-on focus).
       const resume = current.resumeText?.trim() || "";
-      const isChatPaste = input.source === "text";
-      const resumeContext =
-        !isScreenshot && !isChatPaste && !isInteractiveSolve && resume
-          ? resume.length > 8000
-            ? resume.slice(0, 8000)
-            : resume
-          : undefined;
+      const questionForResume = audioQuestion || input.questionText?.trim() || "";
+      const attachResume =
+        Boolean(resume) &&
+        !isInteractiveSolve &&
+        (isVoiceTurn || (questionForResume && shouldAttachResumeForQuestion(questionForResume)));
+      const resumeContext = attachResume
+        ? resume.length > 8000
+          ? resume.slice(0, 8000)
+          : resume
+        : undefined;
       const analyzeInput = {
         mode: current.mode,
-        companyPack: current.companyPack,
         questionText: input.questionText,
         imageBase64: resolvedImageBase64,
         source: input.source,
@@ -835,13 +861,16 @@ export function useInterviewSession() {
             (isInteractiveSolve ? buildFormattedTaskContext(taskSessionRef.current) : undefined)
           : undefined,
         interactiveHandsOn: isInteractiveSolve || undefined,
-        conversationContext: shouldUseConversationContext
-          ? buildConversationContext(audioQuestion)
-          : undefined,
+        // Screenshot-only: attach the same-thread chain too — the server gives
+        // the image priority and pushes no round block without a question, so
+        // a new-topic screenshot still wins over this background context.
+        conversationContext:
+          shouldUseConversationContext || isScreenshot
+            ? buildConversationContext(audioQuestion)
+            : undefined,
       };
       void pushOverlay({
         mode: current.mode,
-        companyPack: current.companyPack,
         analyzing: true,
         streaming: false,
         // Clear sticky previous result so screenshot solves don't flash old Q&A.
@@ -900,7 +929,6 @@ export function useInterviewSession() {
           if (event.type === "delta") {
             pendingDeltaOverlay = {
               mode: current.mode,
-              companyPack: current.companyPack,
               analyzing: false,
               streaming: true,
               result,
@@ -935,7 +963,6 @@ export function useInterviewSession() {
           }
           void pushOverlay({
             mode: current.mode,
-            companyPack: current.companyPack,
             analyzing: false,
             streaming: false,
             result,
@@ -1037,7 +1064,6 @@ export function useInterviewSession() {
           sessionId,
           startedAt: interviewSessionStartedAtRef.current || new Date().toISOString(),
           mode: current.mode,
-          companyPack: current.companyPack || "",
           entryId: answerId,
           question,
           answer: result.solution,
@@ -1047,7 +1073,6 @@ export function useInterviewSession() {
 
         await pushOverlay({
           mode: current.mode,
-          companyPack: current.companyPack,
           analyzing: false,
           streaming: false,
           result,
@@ -1112,7 +1137,6 @@ export function useInterviewSession() {
         }
         await pushOverlay({
           mode: current.mode,
-          companyPack: current.companyPack,
           analyzing: false,
           streaming: false,
           error: message,
@@ -1137,38 +1161,6 @@ export function useInterviewSession() {
     [pushOverlay, overlayMeta, buildConversationContext, interruptAudio],
   );
 
-  const handleTranscript = useCallback(
-    (entry: TranscriptEntry) => {
-      setTranscripts((prev) => {
-        const last = prev[prev.length - 1];
-        const lastRole = last?.role ?? "interviewer";
-        const entryRole = entry.role ?? "interviewer";
-        const sameSpeaker = lastRole === "interviewer" && entryRole === "interviewer";
-        const recent = last ? entry.at - last.at < 20_000 : false;
-        const merged =
-          last &&
-          sameSpeaker &&
-          recent &&
-          isUtteranceContinuation(last.text, entry.text)
-            ? [...prev.slice(0, -1), { ...last, text: mergeUtterance(last.text, entry.text), at: entry.at }]
-            : [...prev, entry];
-        const next = merged.slice(-40);
-        transcriptsRef.current = next;
-        return next;
-      });
-      const current = prefsRef.current;
-      if (!current) return;
-      void pushOverlay({
-        mode: current.mode,
-        companyPack: current.companyPack,
-        creditBalance: userRef.current?.creditBalance,
-        hasScreenshot: Boolean(lastCaptureRef.current),
-        ...overlayMeta(),
-      });
-    },
-    [overlayMeta, pushOverlay],
-  );
-
   const handleAudioHearing = useCallback(
     (hearing: boolean) => {
       if (hearing) lastAudioActivityAtRef.current = Date.now();
@@ -1179,7 +1171,6 @@ export function useInterviewSession() {
       if (!current || !interviewOnRef.current) return;
       void pushOverlay({
         mode: current.mode,
-        companyPack: current.companyPack,
         creditBalance: userRef.current?.creditBalance,
         hasScreenshot: Boolean(lastCaptureRef.current),
         ...overlayMeta(),
@@ -1197,7 +1188,6 @@ export function useInterviewSession() {
       if (!current || !interviewOnRef.current) return;
       void pushOverlay({
         mode: current.mode,
-        companyPack: current.companyPack,
         creditBalance: userRef.current?.creditBalance,
         hasScreenshot: Boolean(lastCaptureRef.current),
         ...overlayMeta(),
@@ -1211,7 +1201,12 @@ export function useInterviewSession() {
       const trimmed = question.trim();
       // Ctrl+Enter = answer whatever audio text has accumulated in the Q section so far.
       if (!trimmed || isWhisperHallucination(trimmed)) return false;
-      if (trimmed.replace(/\s+/g, " ").trim().length < 4) return false;
+      if (
+        trimmed.replace(/\s+/g, " ").trim().length < 4 &&
+        !isInterviewerProceedReply(trimmed)
+      ) {
+        return false;
+      }
 
       const prevText = lastAudioQuestionTextRef.current;
       const key = normalizeUtterance(trimmed);
@@ -1369,7 +1364,6 @@ export function useInterviewSession() {
     flushEpoch: audioFlushEpoch,
     liveTextRef: liveAudioTextRef,
     prefs,
-    onTranscript: handleTranscript,
     onLiveQuestion: upsertLiveQuestion,
     onUtteranceReady,
     onHearing: handleAudioHearing,
@@ -1394,7 +1388,6 @@ export function useInterviewSession() {
           if (wasCapturing === status.capturing && wasSpeaking === status.speaking) return;
           void pushOverlay({
             mode: current.mode,
-            companyPack: current.companyPack,
             creditBalance: userRef.current?.creditBalance,
             hasScreenshot: Boolean(lastCaptureRef.current),
             ...overlayMeta(),
@@ -1503,7 +1496,6 @@ export function useInterviewSession() {
       if (current) {
         void pushOverlayRef.current({
           mode: current.mode,
-          companyPack: current.companyPack,
           error: message,
           creditBalance: userRef.current?.creditBalance,
           ...overlayMetaRef.current(),
@@ -1636,7 +1628,6 @@ export function useInterviewSession() {
         setOverlayOn(true);
         void pushOverlayRef.current({
           mode: current.mode,
-          companyPack: current.companyPack,
           error: null,
           creditBalance: userRef.current?.creditBalance,
           hasScreenshot: Boolean(lastCaptureRef.current),
@@ -1703,7 +1694,6 @@ export function useInterviewSession() {
       setOverlayOn(true);
       void pushOverlayRef.current({
         mode: current.mode,
-        companyPack: current.companyPack,
         error: null,
         creditBalance: userRef.current?.creditBalance,
         hasScreenshot: Boolean(lastCaptureRef.current),
@@ -1747,7 +1737,6 @@ export function useInterviewSession() {
           setOverlayOn(true);
           void pushOverlayRef.current({
             mode: current.mode,
-            companyPack: current.companyPack,
             hasScreenshot: true,
             focusResponse: true,
             creditBalance: userRef.current?.creditBalance,
@@ -1875,6 +1864,7 @@ export function useInterviewSession() {
       }
       setUser(session.user);
       userRef.current = session.user;
+      warmServer(session.prefs);
       const readyPrefs = await syncResumeFromCloud(session.prefs);
 
       try {
@@ -1896,8 +1886,6 @@ export function useInterviewSession() {
       setLastResult(null);
       lastResultRef.current = null;
       enableUnifiedInterviewSession();
-      setTranscripts([]);
-      transcriptsRef.current = [];
       lastAudioQuestionRef.current = null;
       lastAudioQuestionTextRef.current = null;
       lastVoiceAnsweredAtRef.current = 0;
@@ -1936,13 +1924,11 @@ export function useInterviewSession() {
       await pushOverlay({
         ...overlayMeta(),
         mode: readyPrefs.mode,
-        companyPack: readyPrefs.companyPack,
         creditBalance: userRef.current?.creditBalance,
         hasScreenshot: false,
         screenshotPending: false,
         listening: Boolean(audioStatus?.capturing),
         audioHearing: false,
-        transcripts: [],
         audioStatus: audioStatus ?? audioRef.current,
         error: audioStatus?.capturing
           ? null
@@ -2001,7 +1987,6 @@ export function useInterviewSession() {
     if (current) {
       await pushOverlay({
         mode: current.mode,
-        companyPack: current.companyPack,
         creditBalance: userRef.current?.creditBalance,
         ...overlayMeta(),
         listening: false,
@@ -2036,7 +2021,6 @@ export function useInterviewSession() {
     if (current) {
       await pushOverlay({
         mode: current.mode,
-        companyPack: current.companyPack,
         creditBalance: userRef.current?.creditBalance,
         ...overlayMeta(),
         listening: true,
@@ -2081,7 +2065,6 @@ export function useInterviewSession() {
     if (current) {
       await pushOverlay({
         mode: current.mode,
-        companyPack: current.companyPack,
         creditBalance: userRef.current?.creditBalance,
         ...overlayMeta(),
         listening: false,
@@ -2100,6 +2083,7 @@ export function useInterviewSession() {
   const takeScreenshot = useCallback(async () => {
     if (!requireInterview("taking a screenshot")) return;
     setError(null);
+    void emit("screenshot-flash").catch(() => undefined);
     // Capture only — overwrites the single held image; do not touch audio / live drafts.
     try {
       const imageBase64 = await runActiveScreenshotCapture(
@@ -2114,7 +2098,6 @@ export function useInterviewSession() {
       if (current) {
         await pushOverlay({
           mode: current.mode,
-          companyPack: current.companyPack,
           hasScreenshot: true,
           focusResponse: true,
           creditBalance: userRef.current?.creditBalance,
@@ -2179,8 +2162,6 @@ export function useInterviewSession() {
     answerHistoryRef.current = [];
     setLastResult(null);
     lastResultRef.current = null;
-    setTranscripts([]);
-    transcriptsRef.current = [];
     setError(null);
     bumpAudioReset();
     void discardAudioChunk(0).catch(() => undefined);
@@ -2190,12 +2171,10 @@ export function useInterviewSession() {
     if (current) {
       await pushOverlay({
         mode: current.mode,
-        companyPack: current.companyPack,
         hasScreenshot: false,
         screenshotPending: false,
         result: null,
         answerHistory: [],
-        transcripts: [],
         listening: interviewOnRef.current && !audioPausedRef.current,
         audioHearing: audioHearingRef.current,
         audioStatus: audioRef.current,
@@ -2345,7 +2324,6 @@ export function useInterviewSession() {
     audioHearing,
     audioTranscribing,
     audioPaused,
-    transcripts,
     boot,
     persist,
     startInterview,

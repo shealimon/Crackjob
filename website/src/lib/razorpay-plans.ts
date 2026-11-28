@@ -1,3 +1,4 @@
+import { istWallClockDate } from "@/lib/ist-now";
 import {
   endsAtForPlan,
   isPaidPlan,
@@ -28,7 +29,7 @@ export function parseCheckoutPlan(raw: unknown): PaidCheckoutPlan | null {
 export function endsAtAfterPurchase(
   plan: PaidCheckoutPlan,
   currentEndsAt: Date | null | undefined,
-  from = new Date(),
+  from: Date = istWallClockDate(),
 ): Date {
   const base =
     currentEndsAt && currentEndsAt.getTime() > from.getTime()

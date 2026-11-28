@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/api-auth";
 import { json, optionsCors } from "@/lib/http";
+import { istWallClockDate } from "@/lib/ist-now";
 import { prisma } from "@/lib/prisma";
 
 export function OPTIONS() {
@@ -14,7 +15,7 @@ export async function DELETE(request: Request) {
 
   await prisma.desktopSession.updateMany({
     where: { userId: authed.userId, revokedAt: null },
-    data: { revokedAt: new Date() },
+    data: { revokedAt: istWallClockDate() },
   });
   return json({ ok: true });
 }

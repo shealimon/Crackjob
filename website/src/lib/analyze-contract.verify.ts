@@ -21,6 +21,13 @@ function expectFail(label: string, data: unknown) {
   assert(!result.success, `${label}: expected failure`);
 }
 
+// 0. Auto-detect mode (desktop default)
+expectOk("auto-mode", {
+  mode: "auto",
+  questionText: "Design a URL shortener",
+  source: "text",
+});
+
 // 1. Existing text request
 expectOk("text-only", {
   mode: "dsa",

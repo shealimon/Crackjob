@@ -1,0 +1,61 @@
+{
+  "lunaModel": "gpt-6-luna",
+  "haikuModel": "claude-haiku-5-5",
+  "judgeModel": "gpt-6.2-sol",
+  "coreScored": 10,
+  "lunaAvg": 89,
+  "haikuAvg": 85.9,
+  "lunaWins": 7,
+  "haikuWins": 3,
+  "lunaFabrications": 0,
+  "haikuFabrications": 0,
+  "lunaLatencyMs": 2451.7,
+  "haikuLatencyMs": 2756.5,
+  "lunaWords": 162.4,
+  "haikuWords": 243.8,
+  "lunaTokens": 3679.1,
+  "haikuTokens": 6063.1,
+  "lunaInputTokens": 34880,
+  "haikuInputTokens": 56680,
+  "lunaOutputTokens": 1911,
+  "haikuOutputTokens": 3951,
+  "lunaCostUsd": null,
+  "haikuCostUsd": null,
+  "pricingConfigured": false,
+  "failedGenerations": 0,
+  "failedEvaluations": 0,
+  "criteria": {
+    "relevance": {
+      "luna": 13.7,
+      "haiku": 12.8
+    },
+    "product": {
+      "luna": 17.4,
+      "haiku": 18.2
+    },
+    "ownership": {
+      "luna": 13.2,
+      "haiku": 12.3
+    },
+    "decision": {
+      "luna": 13.1,
+      "haiku": 13.2
+    },
+    "stakeholders": {
+      "luna": 13.3,
+      "haiku": 12.9
+    },
+    "experience": {
+      "luna": 9.4,
+      "haiku": 8.8
+    },
+    "natural": {
+      "luna": 4.3,
+      "haiku": 4
+    },
+    "conciseness": {
+      "luna": 4.7,
+      "haiku": 3.8
+    }
+  }
+}

@@ -31,9 +31,12 @@ export function QuestionLabel({
   );
 }
 
-export function AnswerLabel() {
+export function AnswerLabel({ loading = false }: { loading?: boolean }) {
   return (
-    <span className="ic-qa-label ic-qa-label-a" aria-label="Answer">
+    <span
+      className={`ic-qa-label ic-qa-label-a${loading ? " is-loading" : ""}`}
+      aria-label={loading ? "Answer loading" : "Answer"}
+    >
       <span className="ic-qa-dot" aria-hidden />
     </span>
   );

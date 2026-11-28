@@ -1,13 +1,15 @@
 import { useRef, useState } from "react";
 import {
   CODE_LANGUAGE_OPTIONS,
+  COMPANY_TYPE_OPTIONS,
+  DATABASE_LANGUAGE_OPTIONS,
   FREE_EXPLORE_SOLVES,
   MEETING_AUDIO_LANGUAGE_OPTIONS,
   OUTPUT_LANGUAGE_OPTIONS,
 } from "../lib/constants";
 import { parseResumeUpload, saveResumeText } from "../lib/api";
 import { quitApp } from "../lib/tauri";
-import { Kbd } from "./Kbd";
+import { HotkeyGlyph, Kbd, type HotkeyIcon } from "./Kbd";
 import { SelectField } from "./SelectField";
 import type { Prefs, UserProfile } from "../lib/types";
 
@@ -18,20 +20,24 @@ type Props = {
   onLogout?: () => void;
   onQuit?: () => void | Promise<void>;
   onClose?: () => void;
+  onFileDialogStart?: () => void | Promise<void>;
+  onFileDialogEnd?: () => void | Promise<void>;
 };
 
-const SHORTCUTS = [
-  { action: "Start", keys: ["Start"] },
-  { action: "Screenshot", keys: ["Ctrl", "H"] },
-  { action: "Solve", keys: ["Ctrl", "Enter"] },
-  { action: "Show / Hide", keys: ["Ctrl", "B"] },
-  { action: "Clear output", keys: ["Ctrl", "G"] },
-  { action: "History", keys: ["Ctrl", "Y"] },
-  { action: "Move Up", keys: ["Ctrl", "↑"] },
-  { action: "Move Left", keys: ["Ctrl", "←"] },
-  { action: "Move Down", keys: ["Ctrl", "↓"] },
-  { action: "Move Right", keys: ["Ctrl", "→"] },
-] as const;
+const SHORTCUTS: { action: string; keys: string[]; icon: HotkeyIcon }[] = [
+  { action: "Start", keys: ["Start"], icon: "start" },
+  { action: "Screenshot", keys: ["Ctrl", "H"], icon: "screenshot" },
+  { action: "Solve", keys: ["Ctrl", "Enter"], icon: "solve" },
+  { action: "Show / Hide", keys: ["Ctrl", "B"], icon: "toggle" },
+  { action: "Clear output", keys: ["Ctrl", "G"], icon: "reset" },
+  { action: "History", keys: ["Ctrl", "Y"], icon: "history" },
+  { action: "Scroll Up", keys: ["Ctrl", "Shift", "↑"], icon: "scroll" },
+  { action: "Scroll Down", keys: ["Ctrl", "Shift", "↓"], icon: "scrollDown" },
+  { action: "Move Up", keys: ["Ctrl", "↑"], icon: "moveUp" },
+  { action: "Move Left", keys: ["Ctrl", "←"], icon: "moveLeft" },
+  { action: "Move Down", keys: ["Ctrl", "↓"], icon: "moveDown" },
+  { action: "Move Right", keys: ["Ctrl", "→"], icon: "moveRight" },
+];
 
 const RESUME_ACCEPT =
   ".pdf,.doc,.docx,.txt,.md,.markdown,.rtf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,application/rtf";
@@ -100,7 +106,16 @@ function QuitIcon() {
   );
 }
 
-export function SettingsPanel({ prefs, user, onPersist, onLogout, onQuit, onClose }: Props) {
+export function SettingsPanel({
+  prefs,
+  user,
+  onPersist,
+  onLogout,
+  onQuit,
+  onClose,
+  onFileDialogStart,
+  onFileDialogEnd,
+}: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [resumeUploading, setResumeUploading] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -108,7 +123,37 @@ export function SettingsPanel({ prefs, user, onPersist, onLogout, onQuit, onClos
   const opacityPct = Math.round(prefs.overlayOpacity * 100);
   const resumeChars = prefs.resumeText.length;
 
+  const finishFileDialog = () => {
+    void onFileDialogEnd?.();
+  };
+
+  const openResumePicker = async () => {
+    await onFileDialogStart?.();
+    const input = fileInputRef.current;
+    if (!input) {
+      finishFileDialog();
+      return;
+    }
+    const onCancel = () => {
+      input.removeEventListener("cancel", onCancel);
+      window.removeEventListener("focus", onFocus);
+      finishFileDialog();
+    };
+    const onFocus = () => {
+      window.setTimeout(() => {
+        input.removeEventListener("cancel", onCancel);
+        window.removeEventListener("focus", onFocus);
+        // onChange already ended the dialog if a file was chosen.
+        finishFileDialog();
+      }, 300);
+    };
+    input.addEventListener("cancel", onCancel);
+    window.addEventListener("focus", onFocus);
+    input.click();
+  };
+
   const handleResumeFile = (file: File) => {
+    finishFileDialog();
     setResumeUploading(true);
     void parseResumeUpload(prefs, file)
       .then(({ text }) => {
@@ -157,6 +202,46 @@ export function SettingsPanel({ prefs, user, onPersist, onLogout, onQuit, onClos
         </label>
 
         <label className="ic-field">
+          <span className="ic-field-label">Database Language</span>
+          <SelectField
+            value={prefs.databaseLanguage}
+            options={DATABASE_LANGUAGE_OPTIONS}
+            onChange={(databaseLanguage) => onPersist({ ...prefs, databaseLanguage })}
+          />
+        </label>
+
+        <div className="ic-field">
+          <span className="ic-field-label" id="company-type-label">
+            Company Type
+          </span>
+          <div
+            className="ic-company-switch"
+            role="radiogroup"
+            aria-labelledby="company-type-label"
+          >
+            {COMPANY_TYPE_OPTIONS.map((option) => {
+              const selected = prefs.companyType === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`ic-company-switch-option${selected ? " is-selected" : ""}`}
+                  onClick={() => onPersist({ ...prefs, companyType: option.value })}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+            <span
+              className={`ic-company-switch-thumb is-${prefs.companyType === "product" ? "right" : "left"}`}
+              aria-hidden
+            />
+          </div>
+        </div>
+
+        <label className="ic-field">
           <span className="ic-field-label">Meeting Audio Language</span>
           <SelectField
             value={prefs.meetingAudioLanguage}
@@ -199,6 +284,7 @@ export function SettingsPanel({ prefs, user, onPersist, onLogout, onQuit, onClos
               type="file"
               accept={RESUME_ACCEPT}
               className="ic-resume-file-input"
+              tabIndex={-1}
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
@@ -209,7 +295,7 @@ export function SettingsPanel({ prefs, user, onPersist, onLogout, onQuit, onClos
               type="button"
               className="ic-panel-btn ic-resume-upload-btn"
               disabled={resumeUploading}
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => void openResumePicker()}
             >
               {resumeUploading ? (
                 <>
@@ -256,7 +342,12 @@ export function SettingsPanel({ prefs, user, onPersist, onLogout, onQuit, onClos
             <div className="ic-shortcut-list">
               {SHORTCUTS.map((item) => (
                 <div key={item.action} className="ic-shortcut-row">
-                  <span className="ic-shortcut-action">{item.action}</span>
+                  <span className="ic-shortcut-action">
+                    {item.action}
+                    <span className="ic-shortcut-logo" aria-hidden>
+                      <HotkeyGlyph icon={item.icon} />
+                    </span>
+                  </span>
                   <span className="ic-hotkey-keys">
                     {item.keys.map((key) => (
                       <Kbd key={key}>{key}</Kbd>

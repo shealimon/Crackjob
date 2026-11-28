@@ -1,0 +1,111 @@
+{
+  "run": "smoke",
+  "tested": 12,
+  "runs": 16,
+  "judged": 16,
+  "verdicts": {
+    "Excellent": 11,
+    "Pass": 3,
+    "Needs improvement": 1,
+    "Fail": 1
+  },
+  "avgScore": 90,
+  "perQuestion": [
+    {
+      "key": "BH-06|with-resume|r1",
+      "score": 86,
+      "verdict": "Pass",
+      "routingOk": true
+    },
+    {
+      "key": "BH-21|no-resume|r1",
+      "score": 83,
+      "verdict": "Pass",
+      "routingOk": false
+    },
+    {
+      "key": "BH-21|with-resume|r1",
+      "score": 97,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "CL-13|with-resume|r1",
+      "score": 100,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "CL-25|with-resume|r1",
+      "score": 88,
+      "verdict": "Pass",
+      "routingOk": true
+    },
+    {
+      "key": "HM-14|with-resume|r1",
+      "score": 100,
+      "verdict": "Excellent",
+      "routingOk": false
+    },
+    {
+      "key": "HM-37|with-resume|r1",
+      "score": 96.7,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "HR-01|no-resume|r1",
+      "score": 42,
+      "verdict": "Fail",
+      "routingOk": true
+    },
+    {
+      "key": "HR-01|with-resume|r1",
+      "score": 92,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "HR-17|no-resume|r1",
+      "score": 97,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "HR-17|with-resume|r1",
+      "score": 94.4,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "TS-05|with-resume|r1",
+      "score": 96.7,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "TS-27|with-resume|r1",
+      "score": 98,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "TS-33|with-resume|r1",
+      "score": 96.7,
+      "verdict": "Excellent",
+      "routingOk": true
+    },
+    {
+      "key": "TS-56|no-resume|r1",
+      "score": 76,
+      "verdict": "Needs improvement",
+      "routingOk": true
+    },
+    {
+      "key": "TS-56|with-resume|r1",
+      "score": 97,
+      "verdict": "Excellent",
+      "routingOk": true
+    }
+  ]
+}

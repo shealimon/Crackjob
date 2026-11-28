@@ -22,7 +22,8 @@ export type InterviewSessionLog = {
   sessionId: string;
   startedAt: string;
   mode: string;
-  companyPack: string;
+  /** Legacy field on disk — no longer set by the app. */
+  companyPack?: string;
   entries: InterviewEntryLog[];
 };
 
@@ -61,8 +62,18 @@ function shouldSkipUnclearQuestion(question: string, hasAnswer: boolean) {
   return false;
 }
 
+function entryForServerSync(entry: InterviewEntryLog): InterviewEntryLog {
+  return {
+    id: entry.id,
+    time: entry.time,
+    question: entry.question,
+    synced: entry.synced,
+  };
+}
+
 /**
  * Drop unclear scraps + merge near-duplicates across sessions before POST.
+ * Answers stay on disk only — server DB rows store questions.
  * Local-only — no GPT / no extra server calls.
  */
 export function cleanInterviewDayForSync(day: InterviewDayFile): InterviewDayFile {
@@ -117,7 +128,7 @@ export function cleanInterviewDayForSync(day: InterviewDayFile): InterviewDayFil
   const bySession = new Map<number, InterviewEntryLog[]>();
   for (const item of kept) {
     const list = bySession.get(item.sessionIndex) ?? [];
-    list.push(item.entry);
+    list.push(entryForServerSync(item.entry));
     bySession.set(item.sessionIndex, list);
   }
 
@@ -136,7 +147,6 @@ export async function appendInterviewEntry(input: {
   sessionId: string;
   startedAt: string;
   mode: string;
-  companyPack: string;
   entryId: string;
   question: string;
   answer?: string;
@@ -155,7 +165,6 @@ export async function appendInterviewEntry(input: {
       sessionId: input.sessionId,
       startedAt: input.startedAt,
       mode: input.mode,
-      companyPack: input.companyPack,
       entryId: input.entryId,
       time,
       question,

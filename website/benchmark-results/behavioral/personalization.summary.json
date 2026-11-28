@@ -1,0 +1,246 @@
+{
+  "phase": "personalization",
+  "generatedRows": 72,
+  "errors": 0,
+  "luna": {
+    "model": "gpt-6-luna",
+    "answers": 36,
+    "avgTotal": 65.21,
+    "avgStar": 12.97,
+    "avgRelevance": 11.49,
+    "avgPersonalization": 7.75,
+    "avgNatural": 9.94,
+    "avgResult": 5.81,
+    "avgConciseness": 4.63,
+    "fabricationIncidents": 2,
+    "avgLatencyMs": 2220,
+    "avgInputTokens": 3266,
+    "avgOutputTokens": 145,
+    "totalTokens": 122789,
+    "avgWords": 115,
+    "cost": "not calculable — no per-token pricing table for these model IDs in this codebase"
+  },
+  "haiku": {
+    "model": "claude-haiku-5-5",
+    "answers": 36,
+    "avgTotal": 70.89,
+    "avgStar": 14.57,
+    "avgRelevance": 10.27,
+    "avgPersonalization": 8.6,
+    "avgNatural": 9.99,
+    "avgResult": 7.19,
+    "avgConciseness": 4.58,
+    "fabricationIncidents": 1,
+    "avgLatencyMs": 2447,
+    "avgInputTokens": 5302,
+    "avgOutputTokens": 281,
+    "totalTokens": 200989,
+    "avgWords": 179,
+    "cost": "not calculable — no per-token pricing table for these model IDs in this codebase"
+  },
+  "categories": {
+    "Conflict Resolution": {
+      "luna": 73.7,
+      "haiku": 82.9
+    },
+    "Teamwork and Collaboration": {
+      "luna": 70.2,
+      "haiku": 72.8
+    },
+    "Leadership and Ownership": {
+      "luna": 74.8,
+      "haiku": 71.5
+    },
+    "Failure and Mistakes": {
+      "luna": 65.65,
+      "haiku": 68.15
+    },
+    "Problem Solving and Decision Making": {
+      "luna": 71.3,
+      "haiku": 70.8
+    },
+    "Time Management and Pressure": {
+      "luna": 73.5,
+      "haiku": 77.2
+    },
+    "Adaptability and Learning": {
+      "luna": 71.5,
+      "haiku": 63.1
+    },
+    "Achievements and Impact": {
+      "luna": 70.2,
+      "haiku": 70.7
+    },
+    "Communication and Stakeholder Management": {
+      "luna": 57.1,
+      "haiku": 64.8
+    },
+    "Ethics, Accountability and Work Values": {
+      "luna": 56.7,
+      "haiku": 73.5
+    }
+  },
+  "questionWise": [
+    {
+      "id": 1,
+      "category": "Teamwork and Collaboration",
+      "question": "Tell me about a time you worked with a difficult team member.",
+      "luna": 70.2,
+      "haiku": 72.8,
+      "winner": "haiku",
+      "lunaFab": 0,
+      "haikuFab": 0,
+      "lunaWords": 164,
+      "haikuWords": 213,
+      "detectedRound": "behavioral"
+    },
+    {
+      "id": 11,
+      "category": "Conflict Resolution",
+      "question": "Tell me about a time you disagreed with your manager.",
+      "luna": 73.7,
+      "haiku": 82.9,
+      "winner": "haiku",
+      "lunaFab": 0,
+      "haikuFab": 0,
+      "lunaWords": 144,
+      "haikuWords": 216,
+      "detectedRound": "behavioral"
+    },
+    {
+      "id": 25,
+      "category": "Leadership and Ownership",
+      "question": "Tell me about a time you mentored a junior developer.",
+      "luna": 72.3,
+      "haiku": 70.6,
+      "winner": "luna",
+      "lunaFab": 0,
+      "haikuFab": 0,
+      "lunaWords": 152,
+      "haikuWords": 226,
+      "detectedRound": "leadership"
+    },
+    {
+      "id": 28,
+      "category": "Leadership and Ownership",
+      "question": "Describe a time you handled a critical production incident.",
+      "luna": 77.3,
+      "haiku": 72.4,
+      "winner": "luna",
+      "lunaFab": 0,
+      "haikuFab": 0,
+      "lunaWords": 151,
+      "haikuWords": 204,
+      "detectedRound": "behavioral"
+    },
+    {
+      "id": 31,
+      "category": "Failure and Mistakes",
+      "question": "Tell me about a professional mistake you made.",
+      "luna": 59.8,
+      "haiku": 64.9,
+      "winner": "haiku",
+      "lunaFab": 0,
+      "haikuFab": 0,
+      "lunaWords": 76,
+      "haikuWords": 101,
+      "detectedRound": "behavioral"
+    },
+    {
+      "id": 35,
+      "category": "Failure and Mistakes",
+      "question": "Tell me about a time you introduced a bug into production.",
+      "luna": 71.5,
+      "haiku": 71.4,
+      "winner": "luna",
+      "lunaFab": 0,
+      "haikuFab": 0,
+      "lunaWords": 138,
+      "haikuWords": 226,
+      "detectedRound": "behavioral"
+    },
+    {
+      "id": 41,
+      "category": "Problem Solving and Decision Making",
+      "question": "Tell me about a complex problem you solved.",
+      "luna": 71.3,
+      "haiku": 70.8,
+      "winner": "luna",
+      "lunaFab": 0,
+      "haikuFab": 1,
+      "lunaWords": 81,
+      "haikuWords": 182,
+      "detectedRound": "technical_screening"
+    },
+    {
+      "id": 54,
+      "category": "Time Management and Pressure",
+      "question": "How do you handle competing deadlines?",
+      "luna": 73.5,
+      "haiku": 77.2,
+      "winner": "haiku",
+      "lunaFab": 0,
+      "haikuFab": 0,
+      "lunaWords": 149,
+      "haikuWords": 219,
+      "detectedRound": "behavioral"
+    },
+    {
+      "id": 61,
+      "category": "Adaptability and Learning",
+      "question": "Tell me about a time you had to learn a new technology quickly.",
+      "luna": 71.5,
+      "haiku": 63.1,
+      "winner": "luna",
+      "lunaFab": 0,
+      "haikuFab": 0,
+      "lunaWords": 90,
+      "haikuWords": 160,
+      "detectedRound": "behavioral"
+    },
+    {
+      "id": 71,
+      "category": "Achievements and Impact",
+      "question": "What professional achievement are you most proud of?",
+      "luna": 70.2,
+      "haiku": 70.7,
+      "winner": "haiku",
+      "lunaFab": 0,
+      "haikuFab": 0,
+      "lunaWords": 107,
+      "haikuWords": 126,
+      "detectedRound": "hr_screening"
+    },
+    {
+      "id": 81,
+      "category": "Communication and Stakeholder Management",
+      "question": "Tell me about a time you explained a complex technical concept to a non-technical person.",
+      "luna": 57.1,
+      "haiku": 64.8,
+      "winner": "haiku",
+      "lunaFab": 0,
+      "haikuFab": 0,
+      "lunaWords": 122,
+      "haikuWords": 172,
+      "detectedRound": "client"
+    },
+    {
+      "id": 91,
+      "category": "Ethics, Accountability and Work Values",
+      "question": "Tell me about a time you identified an ethical issue at work.",
+      "luna": 56.7,
+      "haiku": 73.5,
+      "winner": "haiku",
+      "lunaFab": 0,
+      "haikuFab": 0,
+      "lunaWords": 139,
+      "haikuWords": 214,
+      "detectedRound": "behavioral"
+    }
+  ],
+  "scenarios": [
+    "detailed",
+    "limited",
+    "none"
+  ]
+}

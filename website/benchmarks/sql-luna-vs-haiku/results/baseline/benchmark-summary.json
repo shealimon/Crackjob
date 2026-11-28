@@ -1,0 +1,115 @@
+{
+  "runName": "baseline",
+  "lunaModel": "gpt-6-luna",
+  "haikuModel": "claude-haiku-5-5",
+  "judgeModel": "gpt-6.2-sol",
+  "evaluatedPairs": 75,
+  "generationErrors": 0,
+  "ties": 0,
+  "luna": {
+    "count": 75,
+    "avgScore": 89.15,
+    "byDialect": {
+      "PostgreSQL": 88.66,
+      "Microsoft SQL Server": 90.38,
+      "MySQL": 88.4
+    },
+    "byCategory": {
+      "fundamentals": 93.2,
+      "query_writing": 88.69,
+      "advanced_sql": 89.08,
+      "concepts_performance": 86.08
+    },
+    "byCriterionWeighted": {
+      "technical_correctness": 22.59,
+      "sql_query_correctness": 22,
+      "dialect_compatibility": 14.51,
+      "explanation_reasoning": 8.82,
+      "performance_awareness": 8.66,
+      "edge_cases": 7.81,
+      "clarity_readiness": 4.77
+    },
+    "byCriterionRaw10": {
+      "technical_correctness": 9.03,
+      "sql_query_correctness": 8.79,
+      "dialect_compatibility": 9.67,
+      "explanation_reasoning": 8.82,
+      "performance_awareness": 8.66,
+      "edge_cases": 7.81,
+      "clarity_readiness": 9.49
+    },
+    "queryExpectedCount": 30,
+    "queryGeneratedCount": 30,
+    "sqliteExecutedCount": 14,
+    "sqlitePassCount": 9,
+    "sqliteMismatchCount": 4,
+    "sqliteErrorCount": 1,
+    "dialectSpecificNotExecCount": 7,
+    "customSchemaNotExecCount": 9,
+    "dialectCompatibleCount": 75,
+    "dialectTotalChecked": 75,
+    "fenceTagMatchCount": 30,
+    "fenceTagChecked": 30,
+    "avgLatencyMs": 1797.8,
+    "avgTtftMs": 819.93,
+    "avgInputTokens": 2388.65,
+    "avgOutputTokens": 131.76,
+    "avgTotalTokens": 2520.41,
+    "avgCostUsd": null,
+    "avgSpokenWords": 85.71,
+    "wins": 45
+  },
+  "haiku": {
+    "count": 75,
+    "avgScore": 87.07,
+    "byDialect": {
+      "PostgreSQL": 87.4,
+      "Microsoft SQL Server": 86.96,
+      "MySQL": 86.86
+    },
+    "byCategory": {
+      "fundamentals": 89.94,
+      "query_writing": 86.73,
+      "advanced_sql": 90.79,
+      "concepts_performance": 81.17
+    },
+    "byCriterionWeighted": {
+      "technical_correctness": 21.61,
+      "sql_query_correctness": 21.75,
+      "dialect_compatibility": 14.28,
+      "explanation_reasoning": 8.77,
+      "performance_awareness": 8.63,
+      "edge_cases": 7.62,
+      "clarity_readiness": 4.41
+    },
+    "byCriterionRaw10": {
+      "technical_correctness": 8.63,
+      "sql_query_correctness": 8.69,
+      "dialect_compatibility": 9.52,
+      "explanation_reasoning": 8.77,
+      "performance_awareness": 8.63,
+      "edge_cases": 7.62,
+      "clarity_readiness": 8.78
+    },
+    "queryExpectedCount": 30,
+    "queryGeneratedCount": 30,
+    "sqliteExecutedCount": 24,
+    "sqlitePassCount": 21,
+    "sqliteMismatchCount": 3,
+    "sqliteErrorCount": 0,
+    "dialectSpecificNotExecCount": 10,
+    "customSchemaNotExecCount": 14,
+    "dialectCompatibleCount": 75,
+    "dialectTotalChecked": 75,
+    "fenceTagMatchCount": 49,
+    "fenceTagChecked": 49,
+    "avgLatencyMs": 2188.17,
+    "avgTtftMs": 598.19,
+    "avgInputTokens": 3869.4,
+    "avgOutputTokens": 334.19,
+    "avgTotalTokens": 4203.59,
+    "avgCostUsd": null,
+    "avgSpokenWords": 143.21,
+    "wins": 30
+  }
+}

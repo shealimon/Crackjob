@@ -5,6 +5,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 }
 
 export type HotkeyIcon =
+  | "start"
   | "screenshot"
   | "solve"
   | "toggle"
@@ -13,24 +14,18 @@ export type HotkeyIcon =
   | "reset"
   | "history"
   | "response"
-  | "transcripts";
+  | "moveUp"
+  | "moveDown"
+  | "moveLeft"
+  | "moveRight";
 
 const KEY_SYMBOLS: Record<string, string> = {
-  Ctrl: "⌘",
-  Control: "⌘",
-  Shift: "⇧",
-  Alt: "⌥",
-  Enter: "⏎",
-  Return: "⏎",
-  Backspace: "⌫",
-  Delete: "⌦",
-  Esc: "⎋",
-  Escape: "⎋",
-  Tab: "⇥",
-  "↑": "↑",
-  "↓": "↓",
-  "←": "←",
-  "→": "→",
+  Control: "Ctrl",
+  Return: "Enter",
+  "↑": "Up",
+  "↓": "Down",
+  "←": "Left",
+  "→": "Right",
 };
 
 function keyToSymbol(key: string): string {
@@ -40,8 +35,15 @@ function keyToSymbol(key: string): string {
   return key;
 }
 
-function HotkeyGlyph({ icon }: { icon: HotkeyIcon }) {
+export function HotkeyGlyph({ icon }: { icon: HotkeyIcon }) {
   switch (icon) {
+    case "start":
+      return (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+          <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.8" />
+          <path d="M10 8.5v7l6-3.5-6-3.5Z" fill="currentColor" />
+        </svg>
+      );
     case "screenshot":
       return (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -57,6 +59,7 @@ function HotkeyGlyph({ icon }: { icon: HotkeyIcon }) {
             stroke="currentColor"
             strokeWidth="1.5"
             strokeLinejoin="round"
+            transform="translate(0 2.4)"
           />
         </svg>
       );
@@ -74,13 +77,13 @@ function HotkeyGlyph({ icon }: { icon: HotkeyIcon }) {
     case "scroll":
       return (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <path d="M12 5v14M7 10l5-5 5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M12 5v14M7 10l5-5 5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" transform="translate(0 1)" />
         </svg>
       );
     case "scrollDown":
       return (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <path d="M12 5v14M7 14l5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M12 5v14M7 14l5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" transform="translate(0 -1)" />
         </svg>
       );
     case "reset":
@@ -110,13 +113,32 @@ function HotkeyGlyph({ icon }: { icon: HotkeyIcon }) {
             stroke="currentColor"
             strokeWidth="1.8"
             strokeLinejoin="round"
+            transform="translate(0 -0.6)"
           />
         </svg>
       );
-    case "transcripts":
+    case "moveUp":
       return (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <path d="M8 5v14M12 8v8M16 6v12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M12 19V5M7 10l5-5 5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" transform="translate(0 1)" />
+        </svg>
+      );
+    case "moveDown":
+      return (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+          <path d="M12 5v14M7 14l5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" transform="translate(0 -1)" />
+        </svg>
+      );
+    case "moveLeft":
+      return (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+          <path d="M19 12H5M10 7l-5 5 5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case "moveRight":
+      return (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+          <path d="M5 12h14M14 7l5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
   }
@@ -144,10 +166,10 @@ export function HotkeyHint({
 
   const inner = (
     <>
+      <span className="ic-hotkey-pill-label">{label}</span>
       <span className="ic-hotkey-pill-icon">
         <HotkeyGlyph icon={icon} />
       </span>
-      <span className="ic-hotkey-pill-label">{label}</span>
       {keys.length ? (
         <span className="ic-hotkey-pill-keys" aria-label={shortcutLabel}>
           {keys.map((key) => (

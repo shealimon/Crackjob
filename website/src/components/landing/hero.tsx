@@ -12,26 +12,29 @@ function SparkIcon({ className }: { className?: string }) {
 export function Hero() {
   return (
     <section className="hero-stage relative flex min-h-[72svh] flex-1 flex-col md:min-h-[76svh]">
-      <div className="relative z-10 mx-auto flex min-h-[72svh] w-full max-w-5xl flex-1 flex-col items-center justify-center px-5 pb-10 pt-28 text-center md:min-h-[76svh] md:px-8 md:pb-12 md:pt-32">
+      <div className="relative z-10 mx-auto flex min-h-[72svh] w-full max-w-5xl flex-1 flex-col items-center justify-center px-5 pb-14 pt-28 text-center md:min-h-[76svh] md:px-8 md:pb-16 md:pt-32">
         <p className="hero-enter hero-enter-1 inline-flex max-w-full items-center gap-2 rounded-full border border-white/12 bg-white/[0.03] px-4 py-2.5 text-[13px] font-medium leading-none text-white/75 sm:text-[14px]">
           <SparkIcon className="size-3.5 shrink-0 text-[#d4b896]" />
-          <span className="truncate">
-            Undetectable AI for live interviews — built for every round
+          <span className="text-pretty sm:whitespace-nowrap">
+            Desktop app for live interviews — undetectable on every round
           </span>
         </p>
 
-        <h1 className="hero-enter hero-enter-2 mt-12 text-balance text-[clamp(4rem,11.5vw,8.25rem)] leading-[1.02] text-white">
+        <h1 className="hero-enter hero-enter-2 mt-10 flex w-full min-w-0 flex-col items-center gap-4 text-white">
           <span
-            className="font-robotic font-[800] tracking-[0.06em]"
+            className="inline-flex max-w-[calc(100vw-2.5rem)] shrink-0 flex-nowrap items-baseline justify-center gap-[0.2em] font-robotic text-[clamp(1.125rem,8.8vw,2.55rem)] font-[800] leading-none tracking-[0.02em] text-white sm:max-w-none sm:gap-[0.3em] sm:text-[clamp(1.85rem,7.5vw,4.75rem)] sm:tracking-[0.04em] md:text-[clamp(2.75rem,8.5vw,6rem)] lg:text-[clamp(3.1rem,9.2vw,7.1rem)] lg:tracking-[0.05em]"
             style={{ fontVariationSettings: '"ROND" 100, "wght" 800' }}
           >
-            AI.
-          </span>{" "}
-          <span className="font-serif italic font-normal tracking-[-0.03em]">Solve.</span>{" "}
-          <span className="font-display font-bold tracking-[-0.05em]">Crack.</span>
+            <span className="shrink-0">Super</span>
+            <span className="shrink-0">Intelligence</span>
+          </span>
+          <span className="text-[clamp(3.25rem,10vw,7.5rem)] leading-[1.02]">
+            <span className="font-serif italic font-normal tracking-[-0.03em]">Solve.</span>{" "}
+            <span className="font-display font-bold tracking-[-0.05em]">Crack.</span>
+          </span>
         </h1>
 
-        <p className="hero-enter hero-enter-3 mt-6 max-w-xl text-[17px] leading-8 text-[#a2a3a6] md:text-[19px] md:leading-9">
+        <p className="hero-enter hero-enter-3 mt-6 max-w-xl text-[17px] leading-8 text-white/72 md:text-[19px] md:leading-9">
           Real-time answers for every interview question — invisible on Zoom, Meet, Teams, and screen
           share.
         </p>

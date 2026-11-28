@@ -20,19 +20,7 @@ const command = args[0];
 const skipBump =
   process.env.CRACK_SKIP_VERSION_BUMP === "1" ||
   args.includes("--no-bump");
-
-if (command === "build" && !skipBump) {
-  const bumpScript = path.join(scriptsDir, "bump-msi-version.mjs");
-  const bump = spawnSync(process.execPath, [bumpScript], {
-    stdio: "inherit",
-    env,
-    cwd: desktopRoot,
-    windowsHide: false,
-  });
-  if (bump.status !== 0) {
-    process.exit(bump.status ?? 1);
-  }
-}
+const bumpScript = path.join(scriptsDir, "bump-msi-version.mjs");
 
 const cli = path.join(desktopRoot, "node_modules", "@tauri-apps", "cli", "tauri.js");
 const tauriArgs = args.filter((arg) => arg !== "--no-bump");
@@ -67,7 +55,24 @@ child.on("exit", (code) => {
         windowsHide: false,
       },
     );
-    process.exit(publish.status ?? 1);
+    if (publish.status !== 0) {
+      process.exit(publish.status ?? 1);
+      return;
+    }
+    // Patch bump (1.0.1 → 1.0.2 → …) after publish so the MSI matches version files first.
+    if (!skipBump) {
+      const bump = spawnSync(process.execPath, [bumpScript], {
+        stdio: "inherit",
+        env,
+        cwd: desktopRoot,
+        windowsHide: false,
+      });
+      if (bump.status !== 0) {
+        process.exit(bump.status ?? 1);
+        return;
+      }
+    }
+    process.exit(0);
     return;
   }
   process.exit(code ?? 0);

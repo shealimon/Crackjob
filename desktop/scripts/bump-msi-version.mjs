@@ -3,19 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const repoRoot = path.resolve(desktopRoot, "..");
 
 const packageJsonPath = path.join(desktopRoot, "package.json");
+const packageLockPath = path.join(desktopRoot, "package-lock.json");
 const tauriConfPath = path.join(desktopRoot, "src-tauri", "tauri.conf.json");
 const cargoTomlPath = path.join(desktopRoot, "src-tauri", "Cargo.toml");
 const cargoLockPath = path.join(desktopRoot, "src-tauri", "Cargo.lock");
-const websiteConstantsPath = path.join(
-  repoRoot,
-  "website",
-  "src",
-  "lib",
-  "constants.ts",
-);
 
 function parseSemver(version) {
   const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(String(version).trim());
@@ -53,6 +46,13 @@ const prevVersion = packageJson.version;
 packageJson.version = nextVersion;
 writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
 
+const packageLock = JSON.parse(readFileSync(packageLockPath, "utf8"));
+packageLock.version = nextVersion;
+if (packageLock.packages?.[""]) {
+  packageLock.packages[""].version = nextVersion;
+}
+writeFileSync(packageLockPath, `${JSON.stringify(packageLock, null, 2)}\n`);
+
 const tauriConf = JSON.parse(readFileSync(tauriConfPath, "utf8"));
 tauriConf.version = nextVersion;
 writeFileSync(tauriConfPath, `${JSON.stringify(tauriConf, null, 2)}\n`);
@@ -77,13 +77,5 @@ cargoLock = cargoLock.replace(
 );
 writeFileSync(cargoLockPath, cargoLock);
 
-let websiteConstants = readFileSync(websiteConstantsPath, "utf8");
-websiteConstants = replaceExact(
-  websiteConstants,
-  `CrackJobSetup-x64-${prevVersion}.msi`,
-  `CrackJobSetup-x64-${nextVersion}.msi`,
-  "website download filename",
-);
-writeFileSync(websiteConstantsPath, websiteConstants);
-
 console.log(`MSI version bumped: ${prevVersion} → ${nextVersion}`);
+console.log("Next setup build will use this version until bumped again.");

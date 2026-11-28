@@ -2,13 +2,19 @@ import { z } from "zod";
 import { loginSchema } from "@/lib/auth-credentials";
 import { createDesktopSession, userPublicPayload } from "@/lib/desktop-session";
 import { json, optionsCors } from "@/lib/http";
-import { checkRateLimit, clientIp, rateLimitResponse } from "@/lib/rate-limit";
+import {
+  checkRateLimit,
+  clientIp,
+  rateLimitResponse,
+  resolveDesktopSessionIp,
+} from "@/lib/rate-limit";
 import { createSupabaseAnonClient } from "@/lib/supabase/anon";
 import { syncPrismaUserFromSupabase } from "@/lib/supabase/sync-user";
 
 const schema = loginSchema.extend({
   deviceId: z.string().min(4).max(120).optional(),
   platform: z.string().max(40).optional(),
+  ipAddress: z.string().max(80).optional(),
 });
 
 export function OPTIONS() {
@@ -62,11 +68,14 @@ export async function POST(request: Request) {
 
   const user = await syncPrismaUserFromSupabase(data.user);
 
+  const sessionIp = resolveDesktopSessionIp(body.data.ipAddress, request);
+
   const [{ token }, profile] = await Promise.all([
     createDesktopSession({
       userId: user.id,
       deviceId: body.data.deviceId,
       platform: body.data.platform || "Windows",
+      ipAddress: sessionIp,
     }),
     userPublicPayload(user.id),
   ]);

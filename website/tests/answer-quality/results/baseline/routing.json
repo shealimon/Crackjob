@@ -1,0 +1,4806 @@
+[
+  {
+    "id": "HR-01",
+    "datasetRound": "hr_screening",
+    "subject": "Introduction & Background",
+    "question": "Tell me about yourself.",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-introduction",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-02",
+    "datasetRound": "hr_screening",
+    "subject": "Introduction & Background",
+    "question": "Can you walk me through your resume?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-experience-career",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-03",
+    "datasetRound": "hr_screening",
+    "subject": "Introduction & Background",
+    "question": "Tell me about your current role and responsibilities.",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-current-role",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-04",
+    "datasetRound": "hr_screening",
+    "subject": "Introduction & Background",
+    "question": "What are your key strengths?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-strengths-weaknesses",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-05",
+    "datasetRound": "hr_screening",
+    "subject": "Introduction & Background",
+    "question": "What makes you a good fit for this role?",
+    "detectedRound": "hiring_manager",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hm-strengths-fit",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-06",
+    "datasetRound": "hr_screening",
+    "subject": "Job Change & Motivation",
+    "question": "Why are you looking for a job change?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-motivation",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-07",
+    "datasetRound": "hr_screening",
+    "subject": "Job Change & Motivation",
+    "question": "Why do you want to join our company?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-motivation",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-08",
+    "datasetRound": "hr_screening",
+    "subject": "Job Change & Motivation",
+    "question": "Why are you interested in this role?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-motivation",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-09",
+    "datasetRound": "hr_screening",
+    "subject": "Job Change & Motivation",
+    "question": "What are you looking for in your next opportunity?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-career-goals",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-10",
+    "datasetRound": "hr_screening",
+    "subject": "Job Change & Motivation",
+    "question": "Why should we hire you?",
+    "detectedRound": "hiring_manager",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hm-fit",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-11",
+    "datasetRound": "hr_screening",
+    "subject": "Experience & Career",
+    "question": "What is your biggest professional achievement?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-achievement",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-12",
+    "datasetRound": "hr_screening",
+    "subject": "Experience & Career",
+    "question": "What kind of projects have you worked on?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-experience-career",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-13",
+    "datasetRound": "hr_screening",
+    "subject": "Experience & Career",
+    "question": "What are your short-term and long-term career goals?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-career-goals",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-14",
+    "datasetRound": "hr_screening",
+    "subject": "Experience & Career",
+    "question": "Where do you see yourself in five years?",
+    "detectedRound": "hiring_manager",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hm-goals-motivation",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-15",
+    "datasetRound": "hr_screening",
+    "subject": "Experience & Career",
+    "question": "What is your notice period?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-notice-availability",
+      "minWords": 35,
+      "maxWords": 70,
+      "minSeconds": 15,
+      "maxSeconds": 30,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-16",
+    "datasetRound": "hr_screening",
+    "subject": "Salary & Availability",
+    "question": "What is your current CTC?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-compensation",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-17",
+    "datasetRound": "hr_screening",
+    "subject": "Salary & Availability",
+    "question": "What is your expected CTC?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-compensation",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-18",
+    "datasetRound": "hr_screening",
+    "subject": "Salary & Availability",
+    "question": "Do you have any competing offers?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-competing-offers",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-19",
+    "datasetRound": "hr_screening",
+    "subject": "Salary & Availability",
+    "question": "How soon can you join?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-notice-availability",
+      "minWords": 35,
+      "maxWords": 70,
+      "minSeconds": 15,
+      "maxSeconds": 30,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-20",
+    "datasetRound": "hr_screening",
+    "subject": "Salary & Availability",
+    "question": "Are you open to relocation or working from the office?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-direct",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-21",
+    "datasetRound": "hr_screening",
+    "subject": "Work Preferences & General Fit",
+    "question": "What type of work environment do you prefer?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-preference",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-22",
+    "datasetRound": "hr_screening",
+    "subject": "Work Preferences & General Fit",
+    "question": "Are you comfortable working with cross-functional teams?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-direct",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-23",
+    "datasetRound": "hr_screening",
+    "subject": "Work Preferences & General Fit",
+    "question": "What are your expectations from your manager?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-manager-expectations",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-24",
+    "datasetRound": "hr_screening",
+    "subject": "Work Preferences & General Fit",
+    "question": "Do you have any questions for us?",
+    "detectedRound": "hiring_manager",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "hm-questions-for-interviewer",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HR-25",
+    "datasetRound": "hr_screening",
+    "subject": "Work Preferences & General Fit",
+    "question": "Is there anything else you would like us to know about you?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hr_screening",
+      "hiring_manager"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-closing-summary",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-01",
+    "datasetRound": "technical_screening",
+    "subject": "Python Core",
+    "question": "What are the differences between lists, tuples, sets, and dictionaries?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison",
+      "minWords": 140,
+      "maxWords": 235,
+      "minSeconds": 60,
+      "maxSeconds": 100,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-02",
+    "datasetRound": "technical_screening",
+    "subject": "Python Core",
+    "question": "What is the difference between mutable and immutable objects?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-03",
+    "datasetRound": "technical_screening",
+    "subject": "Python Core",
+    "question": "What are decorators in Python, and when would you use them?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-04",
+    "datasetRound": "technical_screening",
+    "subject": "Python Core",
+    "question": "What are generators, and how are they different from normal functions?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-05",
+    "datasetRound": "technical_screening",
+    "subject": "Python Core",
+    "question": "What is the Global Interpreter Lock (GIL)?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-06",
+    "datasetRound": "technical_screening",
+    "subject": "Python Core",
+    "question": "What is the difference between shallow copy and deep copy?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-07",
+    "datasetRound": "technical_screening",
+    "subject": "Python Core",
+    "question": "How does exception handling work in Python?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-08",
+    "datasetRound": "technical_screening",
+    "subject": "Python Core",
+    "question": "What are *args and **kwargs?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-09",
+    "datasetRound": "technical_screening",
+    "subject": "Python Core",
+    "question": "What is the difference between is and ==?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-10",
+    "datasetRound": "technical_screening",
+    "subject": "Python Core",
+    "question": "How does Python manage memory?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-11",
+    "datasetRound": "technical_screening",
+    "subject": "OOP & Design Principles",
+    "question": "What are the four pillars of OOP?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-12",
+    "datasetRound": "technical_screening",
+    "subject": "OOP & Design Principles",
+    "question": "What is the difference between inheritance and composition?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-13",
+    "datasetRound": "technical_screening",
+    "subject": "OOP & Design Principles",
+    "question": "What is polymorphism, and how is it implemented in Python?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-14",
+    "datasetRound": "technical_screening",
+    "subject": "OOP & Design Principles",
+    "question": "What is dependency injection, and why is it useful?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-15",
+    "datasetRound": "technical_screening",
+    "subject": "OOP & Design Principles",
+    "question": "What are SOLID principles?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-16",
+    "datasetRound": "technical_screening",
+    "subject": "OOP & Design Principles",
+    "question": "What is the repository pattern, and when would you use it?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-17",
+    "datasetRound": "technical_screening",
+    "subject": "Backend & API Development",
+    "question": "How does HTTP work, and what is the difference between HTTP and HTTPS?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison",
+      "minWords": 140,
+      "maxWords": 235,
+      "minSeconds": 60,
+      "maxSeconds": 100,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-18",
+    "datasetRound": "technical_screening",
+    "subject": "Backend & API Development",
+    "question": "What is the difference between PUT and PATCH?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-19",
+    "datasetRound": "technical_screening",
+    "subject": "Backend & API Development",
+    "question": "How would you secure a REST API?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-20",
+    "datasetRound": "technical_screening",
+    "subject": "Backend & API Development",
+    "question": "What are authentication and authorization?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-21",
+    "datasetRound": "technical_screening",
+    "subject": "Backend & API Development",
+    "question": "How does JWT-based authentication work?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-22",
+    "datasetRound": "technical_screening",
+    "subject": "Backend & API Development",
+    "question": "How would you implement API rate limiting?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-23",
+    "datasetRound": "technical_screening",
+    "subject": "Backend & API Development",
+    "question": "How do you handle API errors and validation?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-24",
+    "datasetRound": "technical_screening",
+    "subject": "Backend & API Development",
+    "question": "How would you implement pagination for a large dataset?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-25",
+    "datasetRound": "technical_screening",
+    "subject": "Backend & API Development",
+    "question": "How do synchronous and asynchronous APIs differ?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-26",
+    "datasetRound": "technical_screening",
+    "subject": "Backend & API Development",
+    "question": "How do you handle background jobs in a backend application?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-27",
+    "datasetRound": "technical_screening",
+    "subject": "Database & SQL",
+    "question": "What is the difference between an INNER JOIN and a LEFT JOIN?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-28",
+    "datasetRound": "technical_screening",
+    "subject": "Database & SQL",
+    "question": "What are database indexes, and when can they hurt performance?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-performance",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-29",
+    "datasetRound": "technical_screening",
+    "subject": "Database & SQL",
+    "question": "What is database normalization?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-30",
+    "datasetRound": "technical_screening",
+    "subject": "Database & SQL",
+    "question": "What are ACID properties?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-31",
+    "datasetRound": "technical_screening",
+    "subject": "Database & SQL",
+    "question": "What is the difference between optimistic and pessimistic locking?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-32",
+    "datasetRound": "technical_screening",
+    "subject": "Database & SQL",
+    "question": "How would you optimize a slow SQL query?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-performance",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-33",
+    "datasetRound": "technical_screening",
+    "subject": "Database & SQL",
+    "question": "What is the N+1 query problem?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-34",
+    "datasetRound": "technical_screening",
+    "subject": "Database & SQL",
+    "question": "How do you handle database transactions?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-35",
+    "datasetRound": "technical_screening",
+    "subject": "Database & SQL",
+    "question": "What is the difference between SQL and NoSQL databases?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-36",
+    "datasetRound": "technical_screening",
+    "subject": "Concurrency & Performance",
+    "question": "What is the difference between threading, multiprocessing, and asyncio?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison",
+      "minWords": 140,
+      "maxWords": 235,
+      "minSeconds": 60,
+      "maxSeconds": 100,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-37",
+    "datasetRound": "technical_screening",
+    "subject": "Concurrency & Performance",
+    "question": "How do you identify and fix a memory leak?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-performance",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-38",
+    "datasetRound": "technical_screening",
+    "subject": "Concurrency & Performance",
+    "question": "How would you investigate high CPU usage in a Python service?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-concept",
+      "minWords": 95,
+      "maxWords": 175,
+      "minSeconds": 40,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-39",
+    "datasetRound": "technical_screening",
+    "subject": "Concurrency & Performance",
+    "question": "How do caching strategies improve backend performance?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-performance",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-40",
+    "datasetRound": "technical_screening",
+    "subject": "Concurrency & Performance",
+    "question": "How would you prevent duplicate processing of a request?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-concept",
+      "minWords": 95,
+      "maxWords": 175,
+      "minSeconds": 40,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-41",
+    "datasetRound": "technical_screening",
+    "subject": "System & Backend Architecture",
+    "question": "What happens when a user enters a URL in a browser?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-concept",
+      "minWords": 95,
+      "maxWords": 175,
+      "minSeconds": 40,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-42",
+    "datasetRound": "technical_screening",
+    "subject": "System & Backend Architecture",
+    "question": "What is the difference between a monolith and microservices?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-43",
+    "datasetRound": "technical_screening",
+    "subject": "System & Backend Architecture",
+    "question": "How does a load balancer work?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-44",
+    "datasetRound": "technical_screening",
+    "subject": "System & Backend Architecture",
+    "question": "What is Redis, and when would you use it?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-45",
+    "datasetRound": "technical_screening",
+    "subject": "System & Backend Architecture",
+    "question": "How do message queues work?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-46",
+    "datasetRound": "technical_screening",
+    "subject": "System & Backend Architecture",
+    "question": "How would you design a reliable background worker?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-47",
+    "datasetRound": "technical_screening",
+    "subject": "System & Backend Architecture",
+    "question": "How do you make an API idempotent?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-48",
+    "datasetRound": "technical_screening",
+    "subject": "System & Backend Architecture",
+    "question": "How would you handle database connection pooling?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-49",
+    "datasetRound": "technical_screening",
+    "subject": "Testing, Security & Production",
+    "question": "What is the difference between unit testing and integration testing?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-50",
+    "datasetRound": "technical_screening",
+    "subject": "Testing, Security & Production",
+    "question": "How do you mock external dependencies in Python tests?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-51",
+    "datasetRound": "technical_screening",
+    "subject": "Testing, Security & Production",
+    "question": "How do you manage secrets and environment variables?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-52",
+    "datasetRound": "technical_screening",
+    "subject": "Testing, Security & Production",
+    "question": "How would you debug a production issue?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": false,
+    "band": {
+      "category": "technical-troubleshooting",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-53",
+    "datasetRound": "technical_screening",
+    "subject": "Testing, Security & Production",
+    "question": "How do you monitor a backend service?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-54",
+    "datasetRound": "technical_screening",
+    "subject": "Testing, Security & Production",
+    "question": "How do you handle retries and timeouts when calling external APIs?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-55",
+    "datasetRound": "technical_screening",
+    "subject": "Testing, Security & Production",
+    "question": "How do you deploy a backend application without downtime?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-56",
+    "datasetRound": "technical_screening",
+    "subject": "Project-Based Technical Questions",
+    "question": "Explain the architecture of your current project.",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-architecture",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-57",
+    "datasetRound": "technical_screening",
+    "subject": "Project-Based Technical Questions",
+    "question": "What was the most challenging technical problem you solved?",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-overview",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-58",
+    "datasetRound": "technical_screening",
+    "subject": "Project-Based Technical Questions",
+    "question": "Why did you choose your current technology stack?",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-decision",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-59",
+    "datasetRound": "technical_screening",
+    "subject": "Project-Based Technical Questions",
+    "question": "How did you improve application performance?",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-performance",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-60",
+    "datasetRound": "technical_screening",
+    "subject": "Project-Based Technical Questions",
+    "question": "How do you handle failures in your project?",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-overview",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-61",
+    "datasetRound": "technical_screening",
+    "subject": "Project-Based Technical Questions",
+    "question": "How do you manage database migrations?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-62",
+    "datasetRound": "technical_screening",
+    "subject": "Project-Based Technical Questions",
+    "question": "How do you handle authentication and authorization in your application?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "technical-practical-experience",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "TS-63",
+    "datasetRound": "technical_screening",
+    "subject": "Project-Based Technical Questions",
+    "question": "What technical decision would you change if you rebuilt your project today?",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-decision",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-01",
+    "datasetRound": "behavioral",
+    "subject": "Ownership & Accountability",
+    "question": "Tell me about a time you took ownership of a problem outside your responsibilities.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-complex",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-02",
+    "datasetRound": "behavioral",
+    "subject": "Ownership & Accountability",
+    "question": "Tell me about a mistake you made and how you handled it.",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": false,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-overview",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-03",
+    "datasetRound": "behavioral",
+    "subject": "Ownership & Accountability",
+    "question": "Describe a time you failed to meet a commitment.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-complex",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-04",
+    "datasetRound": "behavioral",
+    "subject": "Ownership & Accountability",
+    "question": "Tell me about a time you took initiative without being asked.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-05",
+    "datasetRound": "behavioral",
+    "subject": "Ownership & Accountability",
+    "question": "Describe a situation where you had to make a difficult decision.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-complex",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-06",
+    "datasetRound": "behavioral",
+    "subject": "Conflict & Collaboration",
+    "question": "Tell me about a time you disagreed with a teammate.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-07",
+    "datasetRound": "behavioral",
+    "subject": "Conflict & Collaboration",
+    "question": "Describe a conflict with your manager and how you resolved it.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-simple",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-08",
+    "datasetRound": "behavioral",
+    "subject": "Conflict & Collaboration",
+    "question": "Tell me about a time you had to work with a difficult colleague.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-complex",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-09",
+    "datasetRound": "behavioral",
+    "subject": "Conflict & Collaboration",
+    "question": "Describe a time you convinced someone who disagreed with you.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-10",
+    "datasetRound": "behavioral",
+    "subject": "Conflict & Collaboration",
+    "question": "Tell me about a time you helped another team achieve its goal.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-11",
+    "datasetRound": "behavioral",
+    "subject": "Problem-Solving & Decision-Making",
+    "question": "Tell me about a complex problem you solved.",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": false,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "technical-concept",
+      "minWords": 95,
+      "maxWords": 175,
+      "minSeconds": 40,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-12",
+    "datasetRound": "behavioral",
+    "subject": "Problem-Solving & Decision-Making",
+    "question": "Describe a time you had to make a decision with incomplete information.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-13",
+    "datasetRound": "behavioral",
+    "subject": "Problem-Solving & Decision-Making",
+    "question": "Tell me about a time your initial approach failed.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-complex",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-14",
+    "datasetRound": "behavioral",
+    "subject": "Problem-Solving & Decision-Making",
+    "question": "Describe a situation where you had to balance speed and quality.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-15",
+    "datasetRound": "behavioral",
+    "subject": "Problem-Solving & Decision-Making",
+    "question": "Tell me about a time you used data to make a decision.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-16",
+    "datasetRound": "behavioral",
+    "subject": "Leadership & Influence",
+    "question": "Tell me about a time you led a project without formal authority.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-complex",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-17",
+    "datasetRound": "behavioral",
+    "subject": "Leadership & Influence",
+    "question": "Describe a time you mentored a junior engineer.",
+    "detectedRound": "leadership",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "leadership",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "leadership",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-18",
+    "datasetRound": "behavioral",
+    "subject": "Leadership & Influence",
+    "question": "Tell me about a time you influenced a technical decision.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-19",
+    "datasetRound": "behavioral",
+    "subject": "Leadership & Influence",
+    "question": "Describe a time you drove a major improvement in your team.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-20",
+    "datasetRound": "behavioral",
+    "subject": "Leadership & Influence",
+    "question": "Tell me about a time you handled competing priorities across teams.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-21",
+    "datasetRound": "behavioral",
+    "subject": "Failure & Learning",
+    "question": "Tell me about your biggest professional failure.",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": false,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-incident",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-22",
+    "datasetRound": "behavioral",
+    "subject": "Failure & Learning",
+    "question": "Describe a time you received difficult feedback.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-feedback",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-23",
+    "datasetRound": "behavioral",
+    "subject": "Failure & Learning",
+    "question": "Tell me about a time you made a wrong technical decision.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-24",
+    "datasetRound": "behavioral",
+    "subject": "Failure & Learning",
+    "question": "What is the most important lesson you have learned from a mistake?",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-simple",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-25",
+    "datasetRound": "behavioral",
+    "subject": "Failure & Learning",
+    "question": "Tell me about a time you had to learn something quickly to solve a problem.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard+brief-requested",
+      "minWords": 35,
+      "maxWords": 105,
+      "minSeconds": 15,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-26",
+    "datasetRound": "behavioral",
+    "subject": "Delivery & Pressure",
+    "question": "Tell me about a time you delivered a project under a tight deadline.",
+    "detectedRound": "client",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": false,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "client-scenario",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-27",
+    "datasetRound": "behavioral",
+    "subject": "Delivery & Pressure",
+    "question": "Describe a time you handled a production incident.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-28",
+    "datasetRound": "behavioral",
+    "subject": "Delivery & Pressure",
+    "question": "Tell me about a time requirements changed late in a project.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-29",
+    "datasetRound": "behavioral",
+    "subject": "Delivery & Pressure",
+    "question": "Describe a situation where you had multiple urgent tasks.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-30",
+    "datasetRound": "behavioral",
+    "subject": "Delivery & Pressure",
+    "question": "Tell me about a time you had to deliver results with limited resources.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-31",
+    "datasetRound": "behavioral",
+    "subject": "Customer Focus & Impact",
+    "question": "Tell me about a time you went beyond expectations for a customer.",
+    "detectedRound": "client",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": false,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "client-direct",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-32",
+    "datasetRound": "behavioral",
+    "subject": "Customer Focus & Impact",
+    "question": "Describe a time you received negative customer feedback.",
+    "detectedRound": "client",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": false,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "client-direct",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-33",
+    "datasetRound": "behavioral",
+    "subject": "Customer Focus & Impact",
+    "question": "Tell me about a time you improved the customer experience.",
+    "detectedRound": "client",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": false,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "client-direct",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-34",
+    "datasetRound": "behavioral",
+    "subject": "Customer Focus & Impact",
+    "question": "Describe a time you had to balance customer needs with technical constraints.",
+    "detectedRound": "client",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": false,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "client-technical",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "BH-35",
+    "datasetRound": "behavioral",
+    "subject": "Customer Focus & Impact",
+    "question": "Tell me about a decision you made that had a measurable business impact.",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "behavioral",
+      "leadership"
+    ],
+    "routingOk": false,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-decision",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-01",
+    "datasetRound": "client",
+    "subject": "Introduction & Experience",
+    "question": "Tell me about yourself.",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "client",
+      "hr_screening",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-introduction",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-02",
+    "datasetRound": "client",
+    "subject": "Introduction & Experience",
+    "question": "Can you walk me through your current project?",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "client",
+      "hr_screening",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-overview",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-03",
+    "datasetRound": "client",
+    "subject": "Introduction & Experience",
+    "question": "What are your roles and responsibilities in your current project?",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "client",
+      "hr_screening",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-overview",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-04",
+    "datasetRound": "client",
+    "subject": "Introduction & Experience",
+    "question": "What technologies do you work with?",
+    "detectedRound": "general",
+    "acceptable": [
+      "client",
+      "hr_screening",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": false,
+    "taskCategory": "general",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "general",
+      "minWords": 95,
+      "maxWords": 175,
+      "minSeconds": 40,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-05",
+    "datasetRound": "client",
+    "subject": "Introduction & Experience",
+    "question": "What has been your most significant contribution to the project?",
+    "detectedRound": "general",
+    "acceptable": [
+      "client",
+      "hr_screening",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": false,
+    "taskCategory": "general",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "general",
+      "minWords": 95,
+      "maxWords": 175,
+      "minSeconds": 40,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-06",
+    "datasetRound": "client",
+    "subject": "Project & Technical Knowledge",
+    "question": "Can you explain your project architecture?",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "client",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-architecture",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-07",
+    "datasetRound": "client",
+    "subject": "Project & Technical Knowledge",
+    "question": "What was the most challenging technical problem you faced?",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "client",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-overview",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-08",
+    "datasetRound": "client",
+    "subject": "Project & Technical Knowledge",
+    "question": "How do you ensure code quality and maintainability?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "client",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-09",
+    "datasetRound": "client",
+    "subject": "Project & Technical Knowledge",
+    "question": "How do you handle production issues?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "client",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": false,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-general",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-10",
+    "datasetRound": "client",
+    "subject": "Project & Technical Knowledge",
+    "question": "Can you explain a technical decision you made and why?",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "client",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-decision",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-11",
+    "datasetRound": "client",
+    "subject": "Project & Technical Knowledge",
+    "question": "How do you ensure application performance and scalability?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "client",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "technical-performance",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-12",
+    "datasetRound": "client",
+    "subject": "Project & Technical Knowledge",
+    "question": "How do you handle security in your application?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "client",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-13",
+    "datasetRound": "client",
+    "subject": "Client Communication & Requirements",
+    "question": "How do you handle unclear or incomplete requirements?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-requirement-clarification",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-14",
+    "datasetRound": "client",
+    "subject": "Client Communication & Requirements",
+    "question": "What would you do if the client frequently changed requirements?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-requirement-clarification",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-15",
+    "datasetRound": "client",
+    "subject": "Client Communication & Requirements",
+    "question": "How do you explain a complex technical issue to a non-technical client?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-scenario",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-16",
+    "datasetRound": "client",
+    "subject": "Client Communication & Requirements",
+    "question": "How do you handle a client who disagrees with your proposed solution?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-disagreement",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-17",
+    "datasetRound": "client",
+    "subject": "Client Communication & Requirements",
+    "question": "What would you do if the client's expectations were technically infeasible?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-direct",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-18",
+    "datasetRound": "client",
+    "subject": "Client Communication & Requirements",
+    "question": "How do you clarify requirements before starting development?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-requirement-clarification",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-19",
+    "datasetRound": "client",
+    "subject": "Deadlines & Delivery",
+    "question": "How do you handle tight deadlines?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-direct",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-20",
+    "datasetRound": "client",
+    "subject": "Deadlines & Delivery",
+    "question": "What would you do if a committed delivery date were at risk?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-delay-risk",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-21",
+    "datasetRound": "client",
+    "subject": "Deadlines & Delivery",
+    "question": "How do you prioritize multiple client requests?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": false,
+    "band": {
+      "category": "client-direct",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-22",
+    "datasetRound": "client",
+    "subject": "Deadlines & Delivery",
+    "question": "How do you communicate project delays to a client?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-communication",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-23",
+    "datasetRound": "client",
+    "subject": "Deadlines & Delivery",
+    "question": "How do you ensure deliverables meet acceptance criteria?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-direct",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-24",
+    "datasetRound": "client",
+    "subject": "Conflict & Problem Resolution",
+    "question": "How would you handle an unhappy client?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-scenario",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-25",
+    "datasetRound": "client",
+    "subject": "Conflict & Problem Resolution",
+    "question": "Tell me about a time you resolved a client escalation.",
+    "detectedRound": "client",
+    "acceptable": [
+      "client",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "client-direct",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-26",
+    "datasetRound": "client",
+    "subject": "Conflict & Problem Resolution",
+    "question": "What would you do if the client blamed your team for an issue?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-scenario",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-27",
+    "datasetRound": "client",
+    "subject": "Conflict & Problem Resolution",
+    "question": "How would you handle disagreements between your team and the client?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-disagreement",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-28",
+    "datasetRound": "client",
+    "subject": "Conflict & Problem Resolution",
+    "question": "What would you do if a client requested a shortcut that could compromise quality?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-direct",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-29",
+    "datasetRound": "client",
+    "subject": "Collaboration & Ownership",
+    "question": "How do you coordinate with QA, product managers and other teams?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-direct",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-30",
+    "datasetRound": "client",
+    "subject": "Collaboration & Ownership",
+    "question": "How do you communicate project progress to stakeholders?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-communication",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-31",
+    "datasetRound": "client",
+    "subject": "Collaboration & Ownership",
+    "question": "How do you handle feedback from a client?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-direct",
+      "minWords": 45,
+      "maxWords": 105,
+      "minSeconds": 20,
+      "maxSeconds": 45,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-32",
+    "datasetRound": "client",
+    "subject": "Collaboration & Ownership",
+    "question": "Are you comfortable participating in client meetings and technical discussions?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client",
+      "hr_screening",
+      "technical_screening",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "client-technical",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-33",
+    "datasetRound": "client",
+    "subject": "Collaboration & Ownership",
+    "question": "How do you take ownership of an issue until resolution?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-scenario",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-34",
+    "datasetRound": "client",
+    "subject": "Scenario-Based Questions",
+    "question": "The client reports a critical production bug just before a release. What would you do?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-scenario",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-35",
+    "datasetRound": "client",
+    "subject": "Scenario-Based Questions",
+    "question": "The client requests a feature that conflicts with the existing architecture. How would you respond?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-technical",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-36",
+    "datasetRound": "client",
+    "subject": "Scenario-Based Questions",
+    "question": "The client asks for an estimate before all requirements are clear. How would you handle it?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-scenario",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-37",
+    "datasetRound": "client",
+    "subject": "Scenario-Based Questions",
+    "question": "The client wants a feature delivered in two days, but your estimate is one week. What would you do?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-scenario",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "CL-38",
+    "datasetRound": "client",
+    "subject": "Scenario-Based Questions",
+    "question": "You discover that a previously delivered feature does not meet the client's expectations. How would you resolve it?",
+    "detectedRound": "client",
+    "acceptable": [
+      "client"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "client-technical",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-01",
+    "datasetRound": "hiring_manager",
+    "subject": "Career & Motivation",
+    "question": "Tell me about yourself.",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-introduction",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-02",
+    "datasetRound": "hiring_manager",
+    "subject": "Career & Motivation",
+    "question": "Why are you looking for a job change?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-motivation",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-03",
+    "datasetRound": "hiring_manager",
+    "subject": "Career & Motivation",
+    "question": "Why do you want to join our company?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-motivation",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-04",
+    "datasetRound": "hiring_manager",
+    "subject": "Career & Motivation",
+    "question": "Why are you interested in this role?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-motivation",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-05",
+    "datasetRound": "hiring_manager",
+    "subject": "Career & Motivation",
+    "question": "What are you looking for in your next opportunity?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-career-goals",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-06",
+    "datasetRound": "hiring_manager",
+    "subject": "Career & Motivation",
+    "question": "What motivates you as a software engineer?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-motivation",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-07",
+    "datasetRound": "hiring_manager",
+    "subject": "Ownership & Impact",
+    "question": "What is your most significant professional achievement?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": false,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-achievement",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-08",
+    "datasetRound": "hiring_manager",
+    "subject": "Ownership & Impact",
+    "question": "Tell me about a project you owned end to end.",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-overview",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-09",
+    "datasetRound": "hiring_manager",
+    "subject": "Ownership & Impact",
+    "question": "What business impact have you delivered through your technical work?",
+    "detectedRound": "general",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": false,
+    "taskCategory": "general",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "general",
+      "minWords": 95,
+      "maxWords": 175,
+      "minSeconds": 40,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-10",
+    "datasetRound": "hiring_manager",
+    "subject": "Ownership & Impact",
+    "question": "Tell me about a difficult decision you made and its outcome.",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-decision",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-11",
+    "datasetRound": "hiring_manager",
+    "subject": "Ownership & Impact",
+    "question": "What is the most challenging problem you have solved?",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-overview",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-12",
+    "datasetRound": "hiring_manager",
+    "subject": "Ownership & Impact",
+    "question": "How do you measure the success of your work?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": false,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-13",
+    "datasetRound": "hiring_manager",
+    "subject": "Technical Leadership & Judgment",
+    "question": "How do you make technical decisions when multiple solutions are possible?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": false,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": false,
+    "band": {
+      "category": "hr-general",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-14",
+    "datasetRound": "hiring_manager",
+    "subject": "Technical Leadership & Judgment",
+    "question": "How do you balance technical debt with feature delivery?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": false,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-15",
+    "datasetRound": "hiring_manager",
+    "subject": "Technical Leadership & Judgment",
+    "question": "Tell me about a technical decision you would make differently today.",
+    "detectedRound": "project_deep_dive",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "project",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "project-decision",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-16",
+    "datasetRound": "hiring_manager",
+    "subject": "Technical Leadership & Judgment",
+    "question": "How do you ensure your systems remain scalable and maintainable?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": false,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-17",
+    "datasetRound": "hiring_manager",
+    "subject": "Technical Leadership & Judgment",
+    "question": "How do you decide when to refactor versus rewrite?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": false,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-comparison-pair",
+      "minWords": 95,
+      "maxWords": 140,
+      "minSeconds": 40,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-18",
+    "datasetRound": "hiring_manager",
+    "subject": "Technical Leadership & Judgment",
+    "question": "How do you influence architecture decisions across teams?",
+    "detectedRound": "leadership",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral",
+      "project_deep_dive"
+    ],
+    "routingOk": true,
+    "taskCategory": "leadership",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": false,
+    "band": {
+      "category": "leadership",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-19",
+    "datasetRound": "hiring_manager",
+    "subject": "Collaboration & Leadership",
+    "question": "Tell me about a time you disagreed with your manager.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-20",
+    "datasetRound": "hiring_manager",
+    "subject": "Collaboration & Leadership",
+    "question": "How do you handle conflicts within a team?",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": false,
+    "band": {
+      "category": "behavioral-standard",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-21",
+    "datasetRound": "hiring_manager",
+    "subject": "Collaboration & Leadership",
+    "question": "How do you mentor and support junior engineers?",
+    "detectedRound": "leadership",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "leadership",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "leadership-mentoring",
+      "minWords": 140,
+      "maxWords": 315,
+      "minSeconds": 60,
+      "maxSeconds": 135,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-22",
+    "datasetRound": "hiring_manager",
+    "subject": "Collaboration & Leadership",
+    "question": "How do you influence people without formal authority?",
+    "detectedRound": "leadership",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "leadership",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": false,
+    "band": {
+      "category": "leadership",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-23",
+    "datasetRound": "hiring_manager",
+    "subject": "Collaboration & Leadership",
+    "question": "Tell me about a time you took ownership beyond your assigned responsibilities.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-complex",
+      "minWords": 140,
+      "maxWords": 280,
+      "minSeconds": 60,
+      "maxSeconds": 120,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-24",
+    "datasetRound": "hiring_manager",
+    "subject": "Collaboration & Leadership",
+    "question": "How do you handle underperformance or missed commitments within a team?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral"
+    ],
+    "routingOk": false,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-25",
+    "datasetRound": "hiring_manager",
+    "subject": "Execution & Prioritization",
+    "question": "How do you prioritize competing business and technical requirements?",
+    "detectedRound": "leadership",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "leadership",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": false,
+    "band": {
+      "category": "leadership",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-26",
+    "datasetRound": "hiring_manager",
+    "subject": "Execution & Prioritization",
+    "question": "Tell me about a time you delivered under a tight deadline.",
+    "detectedRound": "client",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral"
+    ],
+    "routingOk": false,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "client-scenario",
+      "minWords": 140,
+      "maxWords": 245,
+      "minSeconds": 60,
+      "maxSeconds": 105,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-27",
+    "datasetRound": "hiring_manager",
+    "subject": "Execution & Prioritization",
+    "question": "How do you handle changing priorities?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral"
+    ],
+    "routingOk": false,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-implementation-practical",
+      "minWords": 80,
+      "maxWords": 130,
+      "minSeconds": 35,
+      "maxSeconds": 55,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-28",
+    "datasetRound": "hiring_manager",
+    "subject": "Execution & Prioritization",
+    "question": "What would you do if your team could not meet a committed deadline?",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": false,
+    "band": {
+      "category": "behavioral-simple",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-29",
+    "datasetRound": "hiring_manager",
+    "subject": "Execution & Prioritization",
+    "question": "How do you manage risks in a critical project?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "hiring_manager",
+      "leadership",
+      "behavioral"
+    ],
+    "routingOk": false,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "technical-mechanism",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-30",
+    "datasetRound": "hiring_manager",
+    "subject": "Self-Awareness & Growth",
+    "question": "What are your biggest strengths?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-strengths-weaknesses",
+      "minWords": 105,
+      "maxWords": 175,
+      "minSeconds": 45,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-31",
+    "datasetRound": "hiring_manager",
+    "subject": "Self-Awareness & Growth",
+    "question": "What is one area you are actively improving?",
+    "detectedRound": "technical_screening",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening",
+      "behavioral"
+    ],
+    "routingOk": false,
+    "taskCategory": "technical",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "technical-definition",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-32",
+    "datasetRound": "hiring_manager",
+    "subject": "Self-Awareness & Growth",
+    "question": "Tell me about a failure and what you learned from it.",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-simple",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-33",
+    "datasetRound": "hiring_manager",
+    "subject": "Self-Awareness & Growth",
+    "question": "What feedback have you received that changed how you work?",
+    "detectedRound": "behavioral",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "behavioral-feedback",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-34",
+    "datasetRound": "hiring_manager",
+    "subject": "Self-Awareness & Growth",
+    "question": "Where do you see yourself in the next three to five years?",
+    "detectedRound": "hiring_manager",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening",
+      "behavioral"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hm-goals-motivation",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-35",
+    "datasetRound": "hiring_manager",
+    "subject": "Role Fit & Closing",
+    "question": "Why should we hire you?",
+    "detectedRound": "hiring_manager",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hm-fit",
+      "minWords": 140,
+      "maxWords": 210,
+      "minSeconds": 60,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-36",
+    "datasetRound": "hiring_manager",
+    "subject": "Role Fit & Closing",
+    "question": "What differentiates you from other candidates?",
+    "detectedRound": "general",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": false,
+    "taskCategory": "general",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "general",
+      "minWords": 95,
+      "maxWords": 175,
+      "minSeconds": 40,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-37",
+    "datasetRound": "hiring_manager",
+    "subject": "Role Fit & Closing",
+    "question": "What would your priorities be in your first 90 days?",
+    "detectedRound": "hiring_manager",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": true,
+    "needsResume": false,
+    "band": {
+      "category": "hm-strengths-fit",
+      "minWords": 105,
+      "maxWords": 210,
+      "minSeconds": 45,
+      "maxSeconds": 90,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-38",
+    "datasetRound": "hiring_manager",
+    "subject": "Role Fit & Closing",
+    "question": "What kind of team and manager help you perform at your best?",
+    "detectedRound": "general",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": false,
+    "taskCategory": "general",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": true,
+    "band": {
+      "category": "general",
+      "minWords": 95,
+      "maxWords": 175,
+      "minSeconds": 40,
+      "maxSeconds": 75,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-39",
+    "datasetRound": "hiring_manager",
+    "subject": "Role Fit & Closing",
+    "question": "Do you have any concerns about this role?",
+    "detectedRound": "hr_screening",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "hr_short",
+    "model": "gpt-6-luna",
+    "groundedInResume": true,
+    "needsResume": true,
+    "band": {
+      "category": "hr-direct",
+      "minWords": 45,
+      "maxWords": 95,
+      "minSeconds": 20,
+      "maxSeconds": 40,
+      "wpm": 140
+    }
+  },
+  {
+    "id": "HM-40",
+    "datasetRound": "hiring_manager",
+    "subject": "Role Fit & Closing",
+    "question": "Do you have any questions for me?",
+    "detectedRound": "hiring_manager",
+    "acceptable": [
+      "hiring_manager",
+      "hr_screening"
+    ],
+    "routingOk": true,
+    "taskCategory": "behavioral",
+    "model": "gpt-6.1-sol",
+    "groundedInResume": false,
+    "needsResume": false,
+    "band": {
+      "category": "hm-questions-for-interviewer",
+      "minWords": 70,
+      "maxWords": 140,
+      "minSeconds": 30,
+      "maxSeconds": 60,
+      "wpm": 140
+    }
+  }
+]
