@@ -190,7 +190,7 @@ export function needsQuestionPolish(text: string): boolean {
   if ((trimmed.match(/[.!?]/g) || []).length >= 3) return true;
   if (/[a-z0-9]\?\s+[A-Z]/.test(trimmed)) return true;
   if ((trimmed.match(/\?/g) || []).length >= 2) return true;
-  if (/\b\w+\s*,\s*\1\b/i.test(trimmed)) return true;
+  if (/\b(\w+)\s*,\s*\1\b/i.test(trimmed)) return true;
   if (/\b(so|in|and)\b.*\b\1\b.*\b\1\b/i.test(trimmed.toLowerCase())) return true;
   return false;
 }
