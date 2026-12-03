@@ -25,6 +25,8 @@ export type SolveRoutingInput = {
   mode?: InterviewModeId | string;
   source?: SolveSource;
   imageBase64?: string;
+  /** Multi Screenshot Mode — 2+ ordered frames of one question. */
+  imageBase64s?: string[];
   questionText?: string;
   conversationContext?: string;
   extraContext?: string;
@@ -1473,6 +1475,10 @@ export function getAnswerMaxTokens(options: SolveRoutingInput, question: string)
     // code, dry run, complexity), so it needs the same room as a typed DSA problem.
     if (!question.trim() && options.imageBase64 && options.companyType !== "product") {
       return Math.max(base, getMaxOutputTokens());
+    }
+    // Multi Screenshot Mode: bug-find / long code + full corrected impl needs room.
+    if (options.imageBase64s && options.imageBase64s.length > 1) {
+      return Math.max(base, getMaxOutputTokens(), 3200);
     }
     const round = resolveEffectiveSolveInterviewRound(
       question,

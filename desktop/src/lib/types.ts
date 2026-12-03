@@ -75,6 +75,8 @@ export type OverlayPayload = {
   answerHistory?: AnswerEntry[];
   hasScreenshot?: boolean;
   screenshotPending?: boolean;
+  /** Multi Screenshot toggle — captures stay held in memory, not shown in output. */
+  multipleScreenshotMode?: boolean;
   /** Interactive / Hands-on capability armed for this interview. */
   interactiveHandsOn?: boolean;
   listening?: boolean;
@@ -129,6 +131,12 @@ export type Prefs = {
   databaseLanguage: string;
   companyType: CompanyType;
   meetingAudioLanguage: string;
+  /**
+   * When true, Ctrl+H appends to a temporary multi-shot collection
+   * and Generate Answer / Ctrl+Enter submits all images together.
+   * Every app launch starts false. Turning it on lasts only for that run.
+   */
+  multipleScreenshotMode: boolean;
   overlayOpacity: number;
   clickThrough: boolean;
   resumeText: string;

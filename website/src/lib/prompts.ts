@@ -106,6 +106,8 @@ export type SolvePromptSelectionInput = {
   /** Prior Q&A thread — only used to keep the focused round on follow-ups. */
   conversationContext?: string;
   imageBase64?: string;
+  /** Multi Screenshot Mode — 2+ frames; system prompt must not use DSA phased lead-in. */
+  imageBase64s?: string[];
   extraContext?: string;
   outputLanguage?: string;
   codeLanguage?: string;
@@ -215,6 +217,8 @@ export function selectSolveSystemPrompt(input: SolvePromptSelectionInput): strin
   }
 
   const screenshotOnly = Boolean(input.imageBase64) && !question;
+  const multiScreenshot =
+    Array.isArray(input.imageBase64s) && input.imageBase64s.length > 1;
   // Voice, pasted text, and voice+screenshot: compact system — round rules live in user mandatory blocks.
   const useCompactSystem = !input.interactiveHandsOn && !screenshotOnly;
 
@@ -240,6 +244,7 @@ export function selectSolveSystemPrompt(input: SolvePromptSelectionInput): strin
     hasResume,
     liveExperienceYears: input.liveExperienceYears,
     visionTurn: Boolean(input.imageBase64),
+    multiScreenshot,
     companyType: input.companyType,
   });
 }
@@ -265,6 +270,8 @@ function buildSmartStreamPrompt(options?: {
   hasResume?: boolean;
   liveExperienceYears?: number;
   visionTurn?: boolean;
+  /** Multi Screenshot Mode — direct answer; no DSA/HLD/LLD phased system lead-in. */
+  multiScreenshot?: boolean;
   questionText?: string;
   conversationContext?: string;
   companyType?: "product" | "service";
@@ -291,14 +298,27 @@ Resume-grounded answer styles (never announce these labels):
 - Follow-ups continue the SAME resume-grounded story — do not switch to a generic textbook answer.`
     : `\nIf no resume is provided for personal/project/behavioral asks, answer in general first-person interview style without inventing specific employers, projects, metrics, salary, or notice periods.`;
 
-  const calibration = buildLiveAnswerCalibrationSections(
-    options?.liveExperienceYears,
-    options?.questionText,
-    options?.conversationContext,
-    options?.companyType,
-  );
+  const calibration = options?.multiScreenshot
+    ? `MULTI SCREENSHOT TURN (overrides interview-round and Coding/DSA strategy for this request only):
+The user attached several screenshots of ONE task, in capture order. Read every image before answering. Stitch continuations and overlapping text into one context. Later frames can hold the real instructions, the rest of the code, the schema, or the data. The actual task may appear only on the last image. Do not treat a partial frame as a separate question or as proof that code or requirements are missing.
+Do NOT use Coding/DSA step headings (no "Step 1: Approach / Logic", no "Step 2: Optimized / Brute Force Code", no Steps 3–6). Do not ask for another screenshot.
+Match the answer to the combined task: working code, SQL, a design, a calculation, or a spoken explanation. Do not force code when the task is not a coding task. When existing code is shown, preserve its behavior and make the smallest correct change unless a rewrite is requested. Do not invent content you cannot read.
+Before writing, privately check that every explicit requirement is covered and that the explanation matches the solution. Do not print that checklist.
+Ignore Crack UI. Never say you cannot view images.`
+    : buildLiveAnswerCalibrationSections(
+        options?.liveExperienceYears,
+        options?.questionText,
+        options?.conversationContext,
+        options?.companyType,
+      );
   const visionLead = options?.visionTurn
-    ? `
+    ? options.multiScreenshot
+      ? `
+First line:
+Q: <≤15 word label of the combined question>
+Then one complete direct answer from ALL images. No DSA step headings. No request for more code or another screenshot.
+`
+      : `
 First line mandatory:
 Q: <≤15 word label of the visible question>
 Then ONLY what the candidate should say for THIS turn (follow user-message THIS-TURN rules). ${resolveDsaCompanyStrategy(options?.companyType) === "service" ? "On a NEW coding/DSA problem, follow the THIS-TURN service-based DSA strategy in the user message (direct solution with code unless a material ambiguity blocks it) — do not hold it back to questions only." : "On a NEW coding/DSA first exchange: restate briefly and ask only the essential questions — not the approach, not code, not complexity. Later DSA turns are one stage each."} On a NEW HLD first exchange: scope/scale questions only — do not define the product back. On a NEW LLD first exchange: requirements, assumptions, and scope only — no class model or code yet. Never use placeholders like "On-screen question". Ignore Crack UI/overlay/login chrome. Never say you cannot view images.
@@ -309,7 +329,7 @@ Then ONLY what the candidate should say for THIS turn (follow user-message THIS-
 
 ${calibration}
 ${visionLead}
-Follow INTERVIEW RESPONSE INTELLIGENCE and INTERVIEW ROUND & ANSWER STRATEGY above. User-message THIS-TURN blocks override when stricter.
+${options?.multiScreenshot ? "Follow the MULTI SCREENSHOT TURN rules above. Do not apply Coding/DSA, HLD, or LLD step headings." : "Follow INTERVIEW RESPONSE INTELLIGENCE and INTERVIEW ROUND & ANSWER STRATEGY above. User-message THIS-TURN blocks override when stricter."}
 Return ONLY what the candidate should say — first person, full words (no contractions), jitna pucha utna, no AI/meta or round labels.
 
 OUTPUT:
@@ -327,6 +347,7 @@ export function buildStreamPrompt(options?: {
   hasResume?: boolean;
   liveExperienceYears?: number;
   visionTurn?: boolean;
+  multiScreenshot?: boolean;
   questionText?: string;
   conversationContext?: string;
   companyType?: "product" | "service";

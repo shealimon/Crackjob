@@ -102,14 +102,28 @@ export type InteractiveSolveRequest = {
  * Ctrl+H → Ctrl+Enter with no voice/text.
  * Must not set interactiveHandsOn — that prompt asks for clarification
  * instead of answering the on-screen question.
+ * Optional `imageBase64s` (2+) is Multiple Screenshot Mode only — single
+ * screenshot callers omit it and keep the historical one-image contract.
  */
-export function buildScreenshotOnlySolveRequest(imageBase64?: string | null): {
+export function buildScreenshotOnlySolveRequest(
+  imageBase64?: string | null,
+  imageBase64s?: string[] | null,
+): {
   source: "screenshot";
   imageBase64?: string;
+  imageBase64s?: string[];
 } {
+  const multi = (imageBase64s || []).filter((value) => isValidCapturePayload(value));
+  if (multi.length > 1) {
+    return {
+      source: "screenshot",
+      imageBase64: multi[0],
+      imageBase64s: multi,
+    };
+  }
   return {
     source: "screenshot",
-    imageBase64: imageBase64 || undefined,
+    imageBase64: multi[0] || imageBase64 || undefined,
   };
 }
 

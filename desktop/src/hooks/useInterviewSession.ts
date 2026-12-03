@@ -78,6 +78,15 @@ import {
   shouldFuseVoiceWithScreen,
 } from "../lib/interactiveOrchestration";
 import {
+  MAX_MULTI_SCREENSHOTS,
+  appendMultiScreenshot,
+  clearMultiScreenshots,
+  createMultiScreenshotCollection,
+  multiScreenshotImages,
+  seedMultiScreenshotFromLatest,
+  type MultiScreenshotItem,
+} from "../lib/multiScreenshot";
+import {
   applyCandidateSubmissionToContext,
   applyInterviewerQuestionToContext,
   appendDocumentNameHint,
@@ -146,6 +155,11 @@ export function useInterviewSession() {
   const lastCaptureRef = useRef<string | null>(null);
   const activeScreenshotRef = useRef(desktopActiveScreenshot);
   const screenshotPendingRef = useRef(false);
+  /** Temporary ordered captures — used only when prefs.multipleScreenshotMode is on. */
+  const multiScreenshotsRef = useRef<MultiScreenshotItem[]>(
+    createMultiScreenshotCollection(),
+  );
+  const multiScreenshotErrorRef = useRef<string | null>(null);
   const interactiveHandsOnRef = useRef(false);
   const taskSessionRef = useRef<TaskSession | null>(null);
   const interactiveCapturePolicyRef = useRef<InteractiveCapturePolicy>(
@@ -173,8 +187,17 @@ export function useInterviewSession() {
     invalidateActiveScreenshotSession(activeScreenshotRef.current);
     lastCaptureRef.current = cleared.latestImageBase64;
     screenshotPendingRef.current = cleared.screenshotPending;
+    multiScreenshotsRef.current = clearMultiScreenshots();
+    multiScreenshotErrorRef.current = null;
     interactiveCapturePolicyRef.current = disableInteractiveCapturePolicy();
     void clearStoredCapture().catch(() => undefined);
+  }, []);
+
+  /** Mode flag only — screenshots stay held in memory, never painted in the output UI. */
+  const multiOverlayFields = useCallback(() => {
+    return {
+      multipleScreenshotMode: Boolean(prefsRef.current?.multipleScreenshotMode),
+    } as const;
   }, []);
 
   const audioRef = useRef<AudioStatus | null>(null);
@@ -216,6 +239,22 @@ export function useInterviewSession() {
       reason: InteractiveCaptureReason = "manual",
       opts?: { skipCommit?: boolean },
     ) => {
+      // Multi Screenshot: keep every manual frame even if the single-slot commit rejects it.
+      if (reason === "manual" && prefsRef.current?.multipleScreenshotMode) {
+        const appended = appendMultiScreenshot(
+          multiScreenshotsRef.current,
+          imageBase64,
+          MAX_MULTI_SCREENSHOTS,
+        );
+        if (appended.ok) {
+          multiScreenshotsRef.current = appended.items;
+          multiScreenshotErrorRef.current = null;
+        } else if (appended.reason === "limit") {
+          multiScreenshotErrorRef.current = `Maximum of ${MAX_MULTI_SCREENSHOTS} screenshots reached. Press Ctrl+Enter for an answer, or Ctrl+G to clear.`;
+          setError(multiScreenshotErrorRef.current);
+        }
+      }
+
       if (!opts?.skipCommit) {
         const { accepted } = commitActiveScreenshotExternal(
           activeScreenshotRef.current,
@@ -228,6 +267,7 @@ export function useInterviewSession() {
       }
       lastCaptureRef.current = getActiveScreenshot(activeScreenshotRef.current);
       applyScreenshotContext(imageBase64, reason);
+
       if (reason === "manual") {
         void emit("screenshot-captured").catch(() => undefined);
       }
@@ -245,8 +285,9 @@ export function useInterviewSession() {
         answerHistory: answerHistoryRef.current,
         screenshotPending: screenshotPendingRef.current,
         interactiveHandsOn: interactiveHandsOnRef.current,
+        ...multiOverlayFields(),
       }) as const,
-    [],
+    [multiOverlayFields],
   );
 
   /** Serialize emits; always re-read answer/transcript refs last so stale pushes cannot wipe a live Q. */
@@ -261,6 +302,8 @@ export function useInterviewSession() {
         audioHearing: audioHearingRef.current,
         audioTranscribing: audioTranscribingRef.current,
         screenshotPending: screenshotPendingRef.current,
+        // Authoritative multi-shot state — never let a partial payload revive old thumbs.
+        ...multiOverlayFields(),
       });
     };
     const next = overlayChainRef.current.then(run, run);
@@ -269,7 +312,7 @@ export function useInterviewSession() {
       () => undefined,
     );
     return next;
-  }, [overlayMeta]);
+  }, [multiOverlayFields, overlayMeta]);
 
   /**
    * Assisted Interactive refresh — capture only, never solves / never spends credits.
@@ -399,8 +442,11 @@ export function useInterviewSession() {
 
   const persist = useCallback(async (next: Prefs) => {
     const current = prefsRef.current;
+    const prevMulti = Boolean(current?.multipleScreenshotMode);
+    const nextMulti = Boolean(next.multipleScreenshotMode);
     const merged = {
       ...next,
+      multipleScreenshotMode: nextMulti,
       rememberMe: next.rememberMe ?? current?.rememberMe ?? false,
       rememberedEmail:
         next.rememberedEmail ?? current?.rememberedEmail ?? "",
@@ -410,7 +456,32 @@ export function useInterviewSession() {
     setPrefs(merged);
     prefsRef.current = merged;
     await savePrefs(merged);
-  }, []);
+
+    // Mode switch: restore single-shot experience, or seed multi from the held frame.
+    if (prevMulti !== nextMulti) {
+      multiScreenshotErrorRef.current = null;
+      if (!nextMulti) {
+        multiScreenshotsRef.current = clearMultiScreenshots();
+      } else if (multiScreenshotsRef.current.length === 0 && lastCaptureRef.current) {
+        multiScreenshotsRef.current = seedMultiScreenshotFromLatest(
+          lastCaptureRef.current,
+        );
+        if (multiScreenshotsRef.current.length > 0) {
+          screenshotPendingRef.current = true;
+        }
+      }
+      void pushOverlay({
+        mode: merged.mode,
+        hasScreenshot: Boolean(lastCaptureRef.current),
+        creditBalance: userRef.current?.creditBalance,
+        ...overlayMeta(),
+      }).catch(() => undefined);
+      void emit("prefs-updated", {
+        overlayOpacity: merged.overlayOpacity,
+        multipleScreenshotMode: nextMulti,
+      }).catch(() => undefined);
+    }
+  }, [overlayMeta, pushOverlay]);
 
   const requireInterview = useCallback((action: string) => {
     if (interviewOnRef.current) return true;
@@ -662,6 +733,8 @@ export function useInterviewSession() {
     async (input: {
       questionText?: string;
       imageBase64?: string;
+      /** Multiple Screenshot Mode — 2+ ordered parts of one question. */
+      imageBase64s?: string[];
       existingEntryId?: string;
       source?: AnswerEntry["source"];
       documentContext?: string;
@@ -681,8 +754,12 @@ export function useInterviewSession() {
       const attachScreen =
         input.source !== "voice" &&
         (!input.questionText?.trim() || Boolean(input.interactiveHandsOn));
+      const multiImages =
+        input.imageBase64s && input.imageBase64s.length > 1
+          ? input.imageBase64s
+          : undefined;
       const resolvedImageBase64 = attachScreen
-        ? slotImage ?? input.imageBase64 ?? undefined
+        ? multiImages?.[0] ?? slotImage ?? input.imageBase64 ?? undefined
         : input.imageBase64;
       if (resolvedImageBase64) {
         lastCaptureRef.current = resolvedImageBase64;
@@ -727,7 +804,9 @@ export function useInterviewSession() {
 
       if (isScreenshot) {
         screenshotPendingRef.current = false;
-        analyzingShotRef.current = resolvedImageBase64 || null;
+        analyzingShotRef.current = multiImages
+          ? `multi:${multiImages.length}:${multiImages[0]?.slice(0, 48) || ""}`
+          : resolvedImageBase64 || null;
         liveDraftIdRef.current = null;
         // Leftover STT from before this screenshot-only solve must not answer the next audio Q.
         liveAudioTextRef.current = "";
@@ -852,6 +931,7 @@ export function useInterviewSession() {
         mode: current.mode,
         questionText: input.questionText,
         imageBase64: resolvedImageBase64,
+        imageBase64s: multiImages,
         source: input.source,
         extraContext: resumeContext,
         documentContext: input.documentContext,
@@ -865,9 +945,11 @@ export function useInterviewSession() {
         // the image priority and pushes no round block without a question, so
         // a new-topic screenshot still wins over this background context.
         conversationContext:
-          shouldUseConversationContext || isScreenshot
-            ? buildConversationContext(audioQuestion)
-            : undefined,
+          multiImages
+            ? undefined
+            : shouldUseConversationContext || isScreenshot
+              ? buildConversationContext(audioQuestion)
+              : undefined,
       };
       void pushOverlay({
         mode: current.mode,
@@ -1071,6 +1153,12 @@ export function useInterviewSession() {
           console.error("[interview-history] append failed", err);
         });
 
+        // Clear temporary multi-shot collection only after a successful answer.
+        if (isScreenshot && multiImages) {
+          multiScreenshotsRef.current = clearMultiScreenshots();
+          multiScreenshotErrorRef.current = null;
+        }
+
         await pushOverlay({
           mode: current.mode,
           analyzing: false,
@@ -1101,7 +1189,13 @@ export function useInterviewSession() {
             ? err.message
             : "Analyze failed";
         setError(message);
-        if (isScreenshot) screenshotPendingRef.current = true;
+        // Keep captured multi-shots on AI/network failure so the user can retry.
+        if (isScreenshot) {
+          screenshotPendingRef.current = true;
+          if (multiImages?.length) {
+            multiScreenshotErrorRef.current = message;
+          }
+        }
         answerHistoryRef.current = answerHistoryRef.current.filter(
           (entry) => entry.id !== answerId || entry.result.solution.trim().length > 0,
         );
@@ -1407,10 +1501,12 @@ export function useInterviewSession() {
   const runAnalyzeRef = useRef(runAnalyze);
   const pushOverlayRef = useRef(pushOverlay);
   const overlayMetaRef = useRef(overlayMeta);
+  const persistRef = useRef(persist);
   const clearSessionRef = useRef<() => Promise<void>>(async () => undefined);
   runAnalyzeRef.current = runAnalyze;
   pushOverlayRef.current = pushOverlay;
   overlayMetaRef.current = overlayMeta;
+  persistRef.current = persist;
 
   const clearChatDraft = useCallback(() => {
     chatDraftRef.current = "";
@@ -1583,6 +1679,46 @@ export function useInterviewSession() {
     const pendingManualScreen =
       screenshotPendingRef.current && Boolean(activeShot);
 
+    // Speech heard but not in the question box yet — early Ctrl+Enter still flushes STT.
+    // Idle mic (no voice, no screenshot, no typed text) must not start an answer.
+    const EARLY_SPEECH_MS = 8_000;
+    const hasUntranscribedSpeech = () => {
+      if (audioHearingRef.current || audioTranscribingRef.current) return true;
+      const status = audioRef.current;
+      if (status?.speaking || (status?.bufferedMs ?? 0) > 200) return true;
+      const heardAt = lastAudioActivityAtRef.current;
+      return heardAt > 0 && Date.now() - heardAt < EARLY_SPEECH_MS;
+    };
+    const releaseEmptySolve = () => {
+      pendingVoiceSolveRef.current = null;
+      void emit("solve-idle").catch(() => undefined);
+    };
+
+    // Multi Screenshot: always send the full held collection, never the last frame alone,
+    // and never the Interactive / DSA single-image path.
+    if (
+      !voiceFresh &&
+      prefsRef.current?.multipleScreenshotMode &&
+      screenshotPendingRef.current
+    ) {
+      const multiImages = multiScreenshotImages(multiScreenshotsRef.current);
+      if (multiImages.length > 1) {
+        const analyzingKey = `multi:${multiImages.length}:${multiImages[0]?.slice(0, 48) || ""}`;
+        if (analyzingRef.current && analyzingShotRef.current === analyzingKey) {
+          pendingVoiceSolveRef.current = null;
+          void showOverlay().catch(() => undefined);
+          setOverlayOn(true);
+          return;
+        }
+        pendingVoiceSolveRef.current = null;
+        multiScreenshotErrorRef.current = null;
+        void runAnalyzeRef.current(
+          buildScreenshotOnlySolveRequest(multiImages[0], multiImages),
+        );
+        return;
+      }
+    }
+
     // Combine: spoken question first, screenshot second (either capture order).
     // Screenshot-only only when there is no unanswered audio.
     if (interactiveHandsOnRef.current) {
@@ -1620,6 +1756,10 @@ export function useInterviewSession() {
         setOverlayOn(true);
         return;
       }
+      if (!hasUntranscribedSpeech()) {
+        releaseEmptySolve();
+        return;
+      }
       pendingVoiceSolveRef.current = Date.now();
       setAudioFlushEpoch((n) => n + 1);
       setError(null);
@@ -1643,6 +1783,44 @@ export function useInterviewSession() {
     // Screenshot path ONLY when Ctrl+H left a pending capture AND there is no
     // fresh spoken question. A new audio ask must win leftover screen bytes.
     if (activeShot && screenshotPendingRef.current && !voiceFresh) {
+      const multiMode = Boolean(prefsRef.current?.multipleScreenshotMode);
+      const multiImages = multiMode
+        ? multiScreenshotImages(multiScreenshotsRef.current)
+        : [];
+
+      if (multiMode) {
+        if (multiImages.length === 0) {
+          pendingVoiceSolveRef.current = null;
+          multiScreenshotErrorRef.current = "Capture at least one screenshot first.";
+          setError(multiScreenshotErrorRef.current);
+          const currentPrefs = prefsRef.current;
+          if (currentPrefs) {
+            void showOverlay().catch(() => undefined);
+            setOverlayOn(true);
+            void pushOverlayRef.current({
+              mode: currentPrefs.mode,
+              error: multiScreenshotErrorRef.current,
+              creditBalance: userRef.current?.creditBalance,
+              ...overlayMetaRef.current(),
+            });
+          }
+          return;
+        }
+        const analyzingKey = `multi:${multiImages.length}:${multiImages[0]?.slice(0, 48) || ""}`;
+        if (analyzingRef.current && analyzingShotRef.current === analyzingKey) {
+          pendingVoiceSolveRef.current = null;
+          void showOverlay().catch(() => undefined);
+          setOverlayOn(true);
+          return;
+        }
+        pendingVoiceSolveRef.current = null;
+        multiScreenshotErrorRef.current = null;
+        void runAnalyzeRef.current(
+          buildScreenshotOnlySolveRequest(multiImages[0], multiImages),
+        );
+        return;
+      }
+
       const shot = activeShot;
       if (analyzingRef.current && analyzingShotRef.current === shot) {
         pendingVoiceSolveRef.current = null;
@@ -1684,7 +1862,14 @@ export function useInterviewSession() {
       // Text looked fresh but answer was rejected (exact previous ask) — fall through to flush.
     }
 
-    // No fresh voice question yet — arm auto-answer + force-flush STT for the NEW ask.
+    // No voice, screenshot, or typed text — do not start an answer.
+    // Early Ctrl+Enter still flushes only when speech is buffered but not transcribed yet.
+    if (!hasUntranscribedSpeech()) {
+      releaseEmptySolve();
+      return;
+    }
+
+    // Speech is in the buffer — arm auto-answer + force-flush STT for the NEW ask.
     // Keep listening; do NOT show status/warning text in the output window.
     pendingVoiceSolveRef.current = Date.now();
     setAudioFlushEpoch((n) => n + 1);
@@ -1739,6 +1924,7 @@ export function useInterviewSession() {
             mode: current.mode,
             hasScreenshot: true,
             focusResponse: true,
+            error: multiScreenshotErrorRef.current,
             creditBalance: userRef.current?.creditBalance,
             ...overlayMetaRef.current(),
           });
@@ -1751,6 +1937,19 @@ export function useInterviewSession() {
             await flushActiveScreenshotCaptures(activeScreenshotRef.current);
             await solveFromHotkey();
           })();
+        }),
+      );
+
+      await attach(() =>
+        listen<{ enabled?: boolean }>("set-multiple-screenshot-mode", (event) => {
+          const current = prefsRef.current;
+          if (!current) return;
+          const enabled = Boolean(event.payload?.enabled);
+          if (Boolean(current.multipleScreenshotMode) === enabled) return;
+          void persistRef.current({
+            ...current,
+            multipleScreenshotMode: enabled,
+          });
         }),
       );
 
@@ -1815,9 +2014,13 @@ export function useInterviewSession() {
         // Do this before prefs so Start cannot win a race and then get cleared.
         await setInterviewActive(false).catch(() => undefined);
         const loaded = await loadPrefs();
-        // Persist resolved URL (www / prod) so older localhost/apex prefs don't stick.
-        const persisted =
-          import.meta.env.PROD ? await savePrefs(loaded).catch(() => loaded) : loaded;
+        // Multi Screenshot is off on every launch. A previous session's on-state
+        // is not restored; the user can turn it on again for this run only.
+        const startupPrefs = { ...loaded, multipleScreenshotMode: false };
+        const shouldSave = import.meta.env.PROD || loaded.multipleScreenshotMode;
+        const persisted = shouldSave
+          ? await savePrefs(startupPrefs).catch(() => startupPrefs)
+          : startupPrefs;
         setPrefs(persisted);
         prefsRef.current = persisted;
         // Token alone decides login UI — no /api/user or resume fetch at boot.
@@ -2100,12 +2303,18 @@ export function useInterviewSession() {
           mode: current.mode,
           hasScreenshot: true,
           focusResponse: true,
+          error: multiScreenshotErrorRef.current,
           creditBalance: userRef.current?.creditBalance,
           ...overlayMeta(),
         });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Screenshot failed");
+      // Do not clear an existing multi-shot collection when a new capture fails.
+      const message = err instanceof Error ? err.message : "Screenshot failed";
+      if (prefsRef.current?.multipleScreenshotMode) {
+        multiScreenshotErrorRef.current = message;
+      }
+      setError(message);
     }
   }, [holdScreenshot, overlayMeta, pushOverlay, requireInterview]);
 
@@ -2125,6 +2334,8 @@ export function useInterviewSession() {
     screenshotPendingRef.current = false;
     analyzingShotRef.current = null;
     lastSolveHadScreenRef.current = false;
+    multiScreenshotsRef.current = clearMultiScreenshots();
+    multiScreenshotErrorRef.current = null;
     void clearStoredCapture().catch(() => undefined);
   }, []);
 
@@ -2183,9 +2394,16 @@ export function useInterviewSession() {
         streaming: false,
         creditBalance: userRef.current?.creditBalance,
         interactiveHandsOn: interviewActive && interactiveHandsOnRef.current,
+        ...multiOverlayFields(),
       });
     }
-  }, [bumpAudioReset, clearActiveScreenshotSlot, clearInteractiveState, pushOverlay]);
+  }, [
+    bumpAudioReset,
+    clearActiveScreenshotSlot,
+    clearInteractiveState,
+    multiOverlayFields,
+    pushOverlay,
+  ]);
 
   clearSessionRef.current = clearSession;
 

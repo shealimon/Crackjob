@@ -4,6 +4,7 @@
  */
 import {
   analyzeStreamRequestSchema,
+  ANALYZE_MAX_MULTI_SCREENSHOTS,
   ANALYZE_TASK_CONTEXT_MAX_CHARS,
 } from "./analyze-contract";
 
@@ -87,6 +88,35 @@ expectFail("taskContext-too-large", {
 expectFail("interactive-as-mode", {
   mode: "interactive",
   questionText: "do the hands-on task",
+});
+
+// Multiple Screenshot Mode: 2+ images without questionText
+expectOk("multi-screenshots", {
+  mode: "auto",
+  imageBase64s: ["a".repeat(24), "b".repeat(24)],
+  mimeType: "image/jpeg",
+  source: "screenshot",
+});
+
+// Single-image clients must not be forced onto imageBase64s
+expectOk("single-image-legacy", {
+  mode: "auto",
+  imageBase64: "c".repeat(24),
+  source: "screenshot",
+});
+
+// Reject 1-length imageBase64s (use imageBase64 instead)
+expectFail("imageBase64s-too-short", {
+  mode: "auto",
+  imageBase64s: ["d".repeat(24)],
+});
+
+// Reject over the multi cap
+expectFail("imageBase64s-too-many", {
+  mode: "auto",
+  imageBase64s: Array.from({ length: ANALYZE_MAX_MULTI_SCREENSHOTS + 1 }, (_, i) =>
+    `${"e".repeat(23)}${i}`,
+  ),
 });
 
 console.log("analyze-contract.verify: all checks passed");

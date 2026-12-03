@@ -22,6 +22,7 @@ import {
   looksLikeStandaloneCodingProblem,
   looksLikeStandaloneDesignProblem,
   mergeUtterance,
+  stitchTailPreview,
   buildThreadConversationContext,
   shouldAttachConversationContext,
   shouldContinueLastThread,
@@ -267,6 +268,24 @@ assert(
   mergeUtterance(ASYNC_HEAD, ASYNC_TAIL).includes("async await") &&
     mergeUtterance(ASYNC_HEAD, ASYNC_TAIL).includes("synchronous"),
   "merge keeps both sides of comparison",
+);
+
+const TAIL_HEAD =
+  "Design a URL shortener. Users create a short link and";
+const TAIL_NEXT =
+  "create a short link and the service redirects back to the original URL. How would you design it?";
+const stitched = stitchTailPreview(TAIL_HEAD, TAIL_NEXT);
+assert(
+  stitched?.startsWith("Design a URL shortener") && stitched.includes("original URL"),
+  "sliding-window tail keeps the start of the question",
+);
+assert(
+  stitchTailPreview(TAIL_HEAD, "What is a binary search tree?") === null,
+  "unrelated tail does not get concatenated onto the question",
+);
+assert(
+  stitchTailPreview(TAIL_HEAD, "Users create a short link") === TAIL_HEAD,
+  "tail already inside the draft does not shrink it",
 );
 
 // Thread chain: same-topic follow-ups keep the original question; topic breaks stop the walk.

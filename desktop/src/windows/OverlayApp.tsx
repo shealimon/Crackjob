@@ -49,8 +49,7 @@ function CaptureFlash() {
       <span className="ic-shot-flash-wash" />
       <span className="ic-shot-flash-blade ic-shot-flash-blade-top" />
       <span className="ic-shot-flash-blade ic-shot-flash-blade-bot" />
-      <span className="ic-shot-flash-cam">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+      <span className="ic-shot-flash-cam">        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
           <rect x="3" y="6" width="18" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
           <circle cx="12" cy="12.5" r="3.4" stroke="currentColor" strokeWidth="1.8" />
           <path d="M9 6.2 10.1 4.4h3.8L15 6.2" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
@@ -231,10 +230,10 @@ function CopyClipIcon({ copied }: { copied: boolean }) {
   );
 }
 
-function CopyClipButton({ text, kind }: { text: string; kind: "question" | "answer" }) {
+function CopyClipButton({ text, kind }: { text: string; kind: "question" | "answer" | "code" }) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
-  const noun = kind === "question" ? "Question" : "Answer";
+  const noun = kind === "question" ? "Question" : kind === "code" ? "Code" : "Answer";
 
   useEffect(
     () => () => {
@@ -359,9 +358,13 @@ function CodePane({
   code: string;
   language: string;
 }) {
+  const canCopy = code.trim().length > 0;
   return (
     <aside className="ic-code-pane">
-      <div className="ic-code-head">{codeLanguageLabel(language)}</div>
+      <div className="ic-code-head">
+        <span>{codeLanguageLabel(language)}</span>
+        {canCopy ? <CopyClipButton text={code} kind="code" /> : null}
+      </div>
       <pre className="ic-code-body">
         <code>{highlightCode(code, language)}</code>
       </pre>
@@ -465,6 +468,8 @@ export function OverlayApp() {
   const shotFlash = useScreenshotFlash(320);
   /** Ctrl+Enter fired — glow answer dot until analyze/stream/text takes over. */
   const [solvePending, setSolvePending] = useState(false);
+  /** Empty Ctrl+Enter emits solve-idle; ignore a late solve-requested from that same press. */
+  const ignoreSolveUntilRef = useRef(0);
   const interviewActiveRef = useRef(false);
 
   const openUpgrade = useCallback(() => {
@@ -621,7 +626,18 @@ export function OverlayApp() {
         interviewActiveRef.current = Boolean(event.payload.active);
       }),
     );
-    track(listen("solve-requested", () => setSolvePending(true)));
+    track(
+      listen("solve-requested", () => {
+        if (Date.now() < ignoreSolveUntilRef.current) return;
+        setSolvePending(true);
+      }),
+    );
+    track(
+      listen("solve-idle", () => {
+        ignoreSolveUntilRef.current = Date.now() + 500;
+        setSolvePending(false);
+      }),
+    );
     track(
       listen<OverlayPayload>("overlay-update", (event) => {
         if (event.payload.analyzing || event.payload.streaming || event.payload.error) {
@@ -849,6 +865,9 @@ export function OverlayApp() {
   const onSolve = useCallback(() => {
     void requestSolve().catch(() => undefined);
   }, []);
+  const onToggleMultipleScreenshotMode = useCallback((enabled: boolean) => {
+    void emit("set-multiple-screenshot-mode", { enabled }).catch(() => undefined);
+  }, []);
   const onToggle = useCallback(() => {
     void toggleOverlay().catch(() => undefined);
   }, []);
@@ -866,6 +885,8 @@ export function OverlayApp() {
     onReset,
     onHistory,
   });
+
+  const multiModeOn = Boolean(payload?.multipleScreenshotMode);
 
   return (
     <div
@@ -886,20 +907,37 @@ export function OverlayApp() {
             />
           </div>
 
-          <HotkeyHint
-            label="History"
-            keys={["Ctrl", "Y"]}
-            icon="history"
-            active={tab === "history"}
-            onClick={() => {
-              if (tab === "history") {
-                setTab("response");
-              } else {
-                setTab("history");
-                void refreshHistory();
-              }
-            }}
-          />
+          <div className="ic-response-head-actions">
+            <label
+              className={`ic-interactive-toggle${multiModeOn ? " is-on" : ""}`}
+              title="Multi Screenshot — capture several parts of one question"
+            >
+              <span className="ic-interactive-toggle-label">Multi Screenshot</span>
+              <input
+                type="checkbox"
+                className="ic-toggle"
+                checked={multiModeOn}
+                onChange={(event) =>
+                  onToggleMultipleScreenshotMode(event.target.checked)
+                }
+                aria-label="Multi Screenshot"
+              />
+            </label>
+            <HotkeyHint
+              label="History"
+              keys={["Ctrl", "Y"]}
+              icon="history"
+              active={tab === "history"}
+              onClick={() => {
+                if (tab === "history") {
+                  setTab("response");
+                } else {
+                  setTab("history");
+                  void refreshHistory();
+                }
+              }}
+            />
+          </div>
         </header>
 
         <div ref={bodyRef} className="ic-response-body">

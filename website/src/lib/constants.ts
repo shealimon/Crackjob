@@ -5,7 +5,7 @@ export const DESKTOP_APPLICATION_LABEL = `${PRODUCT_NAME} Desktop Application`;
 export const DESKTOP_LINK_TTL_MS = 10 * 60 * 1000;
 
 /** Windows MSI served from `website/public/downloads/`. */
-export const WINDOWS_APP_DOWNLOAD_FILENAME = "CrackJobSetup-x64-1.0.1.msi";
+export const WINDOWS_APP_DOWNLOAD_FILENAME = "CrackJobSetup-x64-1.0.2.msi";
 export const WINDOWS_APP_DOWNLOAD_URL = `/downloads/${WINDOWS_APP_DOWNLOAD_FILENAME}`;
 
 /** Sent on analyze API for wire compat; server auto-detects round from the question. */

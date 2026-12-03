@@ -17,6 +17,7 @@ import {
   isWhisperHallucination,
   mergeUtterance,
   normalizeUtterance,
+  stitchTailPreview,
 } from "../lib/interviewSpeech";
 import { discardAudioChunk, forceTakeAudioChunk, peekAudioChunk, peekProgressAudioChunk, takeAudioChunk } from "../lib/tauri";
 import type { Prefs } from "../lib/types";
@@ -38,6 +39,11 @@ const PEEK_REFRESH_GROWTH_MS = 700;
 const CONTINUE_WINDOW_MS = 14_000;
 /** Reuse peek STT when take is only a bit longer (silence padding). */
 const SPECULATIVE_DURATION_SLACK_MS = 1600;
+/**
+ * Rust keeps mid-speech previews to the last ~9s. A clip that long is only the
+ * ending — never the transcript we answer from.
+ */
+const TAIL_PREVIEW_MS = 8_500;
 
 /** Soft gate for live Q preview — show almost anything that isn't filler/hallucination. */
 function canShowAsLiveQuestion(text: string) {
@@ -92,6 +98,8 @@ type Speculative = {
   done: boolean;
   /** Abort the HTTP STT call when this peek is superseded or consumed. */
   controller: AbortController;
+  /** Transcript covers only the end of a longer utterance. */
+  tailOnly: boolean;
 };
 
 export function useAudioTranscription({
@@ -122,6 +130,8 @@ export function useAudioTranscription({
   const runFlushRef = useRef<(() => Promise<void>) | null>(null);
   /** Second VAD clip arrived before the first STT finished — hold "and …" until the head lands. */
   const orphanTailRef = useRef("");
+  /** Live draft was built from end-of-utterance previews. The next full-clip STT replaces it. */
+  const draftFromTailRef = useRef(false);
 
   const onLiveQuestionRef = useRef(onLiveQuestion);
   const onUtteranceReadyRef = useRef(onUtteranceReady);
@@ -145,6 +155,7 @@ export function useAudioTranscription({
     speculativeRef.current?.controller.abort();
     speculativeRef.current = null;
     orphanTailRef.current = "";
+    draftFromTailRef.current = false;
   }, [resetEpoch]);
 
   useEffect(() => {
@@ -155,6 +166,7 @@ export function useAudioTranscription({
     speculativeRef.current?.controller.abort();
     speculativeRef.current = null;
     orphanTailRef.current = "";
+    draftFromTailRef.current = false;
     void discardAudioChunk(0).catch(() => undefined);
   }, [interruptEpoch]);
 
@@ -169,6 +181,7 @@ export function useAudioTranscription({
     speculativeRef.current?.controller.abort();
     speculativeRef.current = null;
     orphanTailRef.current = "";
+    draftFromTailRef.current = false;
     if (liveTextRefInternal.current) liveTextRefInternal.current.current = "";
     // Clear buffered speech from the answered ask so the next question starts clean.
     void discardAudioChunk(0).catch(() => undefined);
@@ -217,10 +230,31 @@ export function useAudioTranscription({
      * Merge every usable STT fragment into the live question draft.
      * Peek + take both go through here so the Q section always shows what audio said so far.
      */
-    const ingestSpeech = (text: string, speechAt = Date.now()) => {
+    const ingestSpeech = (
+      text: string,
+      speechAt = Date.now(),
+      mode: "full" | "tail" = "full",
+    ) => {
       if (!stillActive()) return;
       let trimmed = text.trim();
       if (!trimmed || isWhisperHallucination(trimmed)) return;
+
+      // End-of-utterance preview. Keep the words already heard; do not replace
+      // the question with only its last few seconds, and do not paste a
+      // non-overlapping window on the end (that duplicates the ask).
+      if (mode === "tail") {
+        const prev = sentenceRef.current;
+        const stitched = prev ? stitchTailPreview(prev, trimmed) : trimmed;
+        draftFromTailRef.current = true;
+        lastChunkAtRef.current = speechAt;
+        if (!stitched) {
+          if (prev) publishUtterance(prev);
+          return;
+        }
+        sentenceRef.current = stitched;
+        publishUtterance(stitched);
+        return;
+      }
 
       const prevSentence = sentenceRef.current;
 
@@ -285,6 +319,17 @@ export function useAudioTranscription({
         (normalizeUtterance(trimmed) === lastQuestionRef.current ||
           isSameSpokenQuestion(trimmed, lastAnswered))
       ) {
+        return;
+      }
+
+      // Tail previews can be longer than the real question (two windows pasted
+      // together) or only the ending. The full-clip read replaces that draft
+      // so the answer follows the whole utterance.
+      if (draftFromTailRef.current) {
+        draftFromTailRef.current = false;
+        sentenceRef.current = trimmed;
+        lastChunkAtRef.current = speechAt;
+        publishUtterance(trimmed);
         return;
       }
 
@@ -397,21 +442,24 @@ export function useAudioTranscription({
       return text.trim();
     };
 
-    const acceptPeekText = (id: number, text: string) => {
+    const acceptPeekText = (id: number, text: string, tailOnly: boolean) => {
       const spec = speculativeRef.current;
-      if (!spec || spec.id !== id) return;
-      spec.done = true;
-      spec.text = text;
+      if (spec?.id === id) {
+        spec.done = true;
+        spec.text = text;
+      }
       if (!stillActive()) return;
       if (!text || isWhisperHallucination(text)) return;
-      // Always put peek text into the Question section — user answers with Ctrl+Enter.
-      ingestSpeech(text);
+      // A newer peek owns the slot. Still keep a from-the-start read — it has
+      // the beginning of the question. Drop a superseded ending-only read.
+      if (spec?.id !== id && tailOnly) return;
+      ingestSpeech(text, Date.now(), tailOnly ? "tail" : "full");
     };
 
-    const startSpeculative = (audioBase64: string, durationMs: number) => {
-      // Superseded peeks are aborted — otherwise their HTTP STT calls keep
-      // running server-side and compete with the current one.
-      speculativeRef.current?.controller.abort();
+    const startSpeculative = (audioBase64: string, durationMs: number, tailOnly: boolean) => {
+      // Ending-only previews are redundant once a longer one starts. A peek that
+      // still includes the start of the question is left to finish.
+      if (speculativeRef.current?.tailOnly) speculativeRef.current.controller.abort();
       const id = ++specIdRef.current;
       const controller = new AbortController();
       const slot: Speculative = {
@@ -421,6 +469,7 @@ export function useAudioTranscription({
         done: false,
         promise: Promise.resolve(""),
         controller,
+        tailOnly,
       };
       reportTranscribing(true);
       slot.promise = transcribeText(
@@ -431,13 +480,15 @@ export function useAudioTranscription({
         spec.text = partial;
         if (!partial || isWhisperHallucination(partial)) return;
         // Stream partials to the Q section ASAP (don't wait for final STT).
-        ingestSpeech(partial);
+        ingestSpeech(partial, Date.now(), tailOnly ? "tail" : "full");
       },
-        true,
+        // Server trims previewTail clips to the last few seconds. Only do that
+        // for a real ending-preview. A silence peek is the whole question.
+        tailOnly,
         controller.signal,
       )
         .then((text) => {
-          acceptPeekText(id, text);
+          acceptPeekText(id, text, tailOnly);
           return text;
         })
         .catch((err) => {
@@ -463,6 +514,13 @@ export function useAudioTranscription({
       spec: Speculative | null,
       onFreshPartial?: (text: string) => void,
     ) => {
+      // The peek only heard the end of this clip. Answer from a fresh read of
+      // the whole take — a complete-looking last sentence is still the wrong ask.
+      if (spec?.tailOnly) {
+        spec.controller.abort();
+        return transcribeText(chunk.audioBase64, onFreshPartial, false);
+      }
+
       if (!spec) {
         // Stream the final take too — first partial paints the Q section
         // ~1s earlier than waiting for the non-streaming final result.
@@ -530,6 +588,7 @@ export function useAudioTranscription({
     };
 
     const peekReusable = (peekText: string, spec: Speculative, chunkMs: number) => {
+      if (spec.tailOnly) return false;
       if (!peekText.trim()) return false;
       if (isTruncatedQuestion(peekText) || isIncompleteCodingPrompt(peekText)) return false;
       if (!isCompleteSpokenQuestion(peekText)) return false;
@@ -568,21 +627,22 @@ export function useAudioTranscription({
         }
 
         // Buffer still below min — reuse peek so Ctrl+Enter isn't a no-op.
+        const fallbackMode = spec?.tailOnly ? "tail" : "full";
         if (peekDraft) {
           speculativeRef.current = null;
-          ingestSpeech(peekDraft, speechAt);
+          ingestSpeech(peekDraft, speechAt, fallbackMode);
           return;
         }
         if (spec?.done && spec.text.trim()) {
           speculativeRef.current = null;
-          ingestSpeech(spec.text, speechAt);
+          ingestSpeech(spec.text, speechAt, fallbackMode);
           return;
         }
         if (spec && !spec.done) {
           const peekText = await spec.promise;
           if (!stillActive()) return;
           speculativeRef.current = null;
-          if (peekText.trim()) ingestSpeech(peekText, speechAt);
+          if (peekText.trim()) ingestSpeech(peekText, speechAt, spec.tailOnly ? "tail" : "full");
         }
       } catch (err) {
         if (import.meta.env.DEV) console.warn("[audio] flush transcribe failed:", err);
@@ -615,7 +675,7 @@ export function useAudioTranscription({
         try {
           const spec = speculativeRef.current;
           if (spec?.text?.trim()) {
-            ingestSpeech(spec.text, speechAt);
+            ingestSpeech(spec.text, speechAt, spec.tailOnly ? "tail" : "full");
           }
           speculativeRef.current = null;
           const text = await resolveTranscript(chunk, spec, (partial) =>
@@ -661,7 +721,7 @@ export function useAudioTranscription({
       if (!stillActive()) return;
       if (!peek) {
         if (spec?.done && spec.text) {
-          ingestSpeech(spec.text);
+          ingestSpeech(spec.text, Date.now(), spec.tailOnly ? "tail" : "full");
           if (!busyRef.current) reportTranscribing(false);
           reportHearing(false);
           return;
@@ -674,7 +734,9 @@ export function useAudioTranscription({
       reportHearing(true);
       // Refresh speculative when speech grew — old peek used to freeze Q text until silence.
       if (peek.audioBase64 && (!spec || peek.durationMs > spec.durationMs + PEEK_REFRESH_GROWTH_MS)) {
-        startSpeculative(peek.audioBase64, peek.durationMs);
+        const fromProgress = !silencePeek?.audioBase64;
+        const tailOnly = fromProgress && peek.durationMs >= TAIL_PREVIEW_MS;
+        startSpeculative(peek.audioBase64, peek.durationMs, tailOnly);
       } else if (!busyRef.current && spec?.done) {
         reportTranscribing(false);
       }
@@ -707,6 +769,7 @@ export function useAudioTranscription({
       speculativeRef.current?.controller.abort();
       speculativeRef.current = null;
       orphanTailRef.current = "";
+      draftFromTailRef.current = false;
       runFlushRef.current = null;
       if (hearing) onHearingRef.current?.(false);
       onTranscribingRef.current?.(false);

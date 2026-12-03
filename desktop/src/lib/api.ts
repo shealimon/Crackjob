@@ -196,6 +196,11 @@ export type AnalyzeStreamInput = {
   mode: InterviewModeId;
   questionText?: string;
   imageBase64?: string;
+  /**
+   * Multiple Screenshot Mode only (2+ ordered parts of one question).
+   * Single-screenshot clients omit this and keep sending `imageBase64` alone.
+   */
+  imageBase64s?: string[];
   extraContext?: string;
   conversationContext?: string;
   documentContext?: string;
@@ -220,11 +225,16 @@ export async function analyzeQuestionStream(
     headers.Authorization = `Bearer ${prefs.token}`;
   }
 
+  const multiImages =
+    input.imageBase64s && input.imageBase64s.length > 1
+      ? input.imageBase64s
+      : undefined;
   const body = JSON.stringify({
     mode: "auto",
     questionText: input.questionText,
     imageBase64: input.imageBase64,
-    mimeType: input.imageBase64 ? "image/jpeg" : undefined,
+    imageBase64s: multiImages,
+    mimeType: input.imageBase64 || multiImages ? "image/jpeg" : undefined,
     outputLanguage: prefs.outputLanguage,
     codeLanguage: prefs.codeLanguage,
     databaseLanguage: prefs.databaseLanguage,

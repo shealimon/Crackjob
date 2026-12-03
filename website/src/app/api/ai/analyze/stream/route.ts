@@ -38,7 +38,15 @@ export async function POST(request: Request) {
 
   const tReq = Date.now();
   const questionText = body.data.questionText?.trim() || "";
-  const isScreenshotOnly = Boolean(body.data.imageBase64) && !questionText;
+  // Prefer ordered multi-shot list; keep single imageBase64 as the legacy path.
+  const resolvedImages =
+    body.data.imageBase64s && body.data.imageBase64s.length > 1
+      ? body.data.imageBase64s
+      : body.data.imageBase64
+        ? [body.data.imageBase64]
+        : [];
+  const primaryImage = resolvedImages[0];
+  const isScreenshotOnly = resolvedImages.length > 0 && !questionText;
 
   // Preflight (experience band / resume context) does not depend on the access
   // check — start it now so the two DB lookups overlap instead of queueing.
@@ -89,11 +97,13 @@ export async function POST(request: Request) {
 
     const solveOptions = {
       mode: body.data.mode,
-      imageBase64: body.data.imageBase64,
+      imageBase64: primaryImage,
+      imageBase64s: resolvedImages.length > 1 ? resolvedImages : undefined,
       mimeType: body.data.mimeType,
       questionText: body.data.questionText,
       extraContext,
-      conversationContext: body.data.conversationContext,
+      conversationContext:
+        resolvedImages.length > 1 ? undefined : body.data.conversationContext,
       documentContext: body.data.documentContext,
       documentName: body.data.documentName,
       outputLanguage: body.data.outputLanguage,

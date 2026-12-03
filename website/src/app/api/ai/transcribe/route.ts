@@ -98,8 +98,10 @@ export async function POST(request: Request) {
       }
       language = body.data.language;
       wantStream = Boolean(body.data.stream);
-      previewTail = Boolean(body.data.previewTail);
-      kind = body.data.kind || (previewTail ? "peek" : "take");
+      kind = body.data.kind || (body.data.previewTail ? "peek" : "take");
+      // Tail trim is only for a live ending preview. A take is the whole
+      // question — trimming it is why long asks were answered from the last line.
+      previewTail = Boolean(body.data.previewTail) && kind === "peek";
       buffer = Buffer.from(body.data.audioBase64, "base64");
     }
 

@@ -73,6 +73,7 @@ export function normalizePrefs(prefs: Prefs): Prefs {
     databaseLanguage: normalizeDatabaseLanguage(prefs.databaseLanguage),
     companyType: normalizeCompanyType(prefs.companyType),
     meetingAudioLanguage: normalizeMeetingAudioLanguage(prefs.meetingAudioLanguage),
+    multipleScreenshotMode: Boolean(prefs.multipleScreenshotMode),
     overlayOpacity: prefs.overlayOpacity ?? 0.75,
     clickThrough: true,
     resumeText: prefs.resumeText || "",

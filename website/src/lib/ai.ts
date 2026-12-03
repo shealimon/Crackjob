@@ -138,6 +138,12 @@ type UserContent =
 export type SolveOptions = {
   mode: InterviewModeId;
   imageBase64?: string;
+  /**
+   * Multiple Screenshot Mode: ordered parts of one question (2+).
+   * When set, `imageBase64` should be the first frame for legacy checks.
+   * Single-image solves omit this and keep historical behavior.
+   */
+  imageBase64s?: string[];
   mimeType?: string;
   questionText?: string;
   extraContext?: string;
@@ -609,9 +615,97 @@ FULL: <complete question the candidate must answer; 2–8 sentences max; keep in
 const SCREENSHOT_INSTRUCTION =
   `Answer the on-screen interview question (editor/IDE/doc/coding site). Ignore Crack UI/overlay and login chrome. Never say you cannot view images. No preamble.`;
 
+/**
+ * Multi Screenshot Mode — one direct answer from every frame.
+ * Injected only when 2+ images are attached. Not a topic-specific playbook.
+ */
+const MULTI_SCREENSHOT_DIRECT_ANSWER_BLOCK =
+  `⚠️ MULTI SCREENSHOT — DIRECT FULL ANSWER (this turn only — overrides every Coding/DSA, HLD, and LLD rule, including any "Step 1 / Step 2" heading in the system prompt):
+- The attached images are ordered parts of ONE task (code, SQL, design, debugging, math, reasoning, behavioral, or mixed). Read every image before you write. Do not answer from IMAGE 1 alone.
+- Do NOT use headings "Step 1: Approach / Logic", "Step 2: Optimized / Brute Force Code", or Steps 3–6. Do not clarify-first. Do not ask the interviewer to resend a frame. Still include code or SQL in this reply when the combined task needs it — without those step headings.
+- FORBIDDEN: "please share", "share the missing code", "visible code shows only", "screenshot shows only the end", "not the full implementation", or any claim that code, schema, data, or instructions are missing until every attached image has been checked.
+- A frame may only continue code, a query, a schema, a table, or a diagram. A later frame, including the last one, may be the only place the task is stated. Partial code in one frame is not an unfinished solution.
+- Choose the deliverable from the combined screens. Do not force code when the task is conceptual, behavioral, numeric, or scenario-based.
+- When existing code is shown, preserve its business rules, validations, class and method names, signatures, inputs, outputs, and API or database contracts. Prefer the smallest correct change. Do not drop behavior to shorten the answer. Rewrite only if the task explicitly asks for a rewrite, and then keep the original functional requirements. If a behavior must change, say why.
+- Copy names, numbers, signs, operators, dates, and identifiers exactly as shown. Do not silently correct the source. If a frame is unreadable, cropped, or ambiguous, say what you cannot determine. Do not invent the missing part.
+- Before the reply, privately confirm: every explicit requirement is covered, nothing from an earlier frame was dropped, the solution matches the explanation, and you did not claim the code was executed. Do not print that checklist.
+- Reply with one direct interview answer for the combined task. No preamble and no restating of the question.`;
+
+/** Multiple Screenshot Mode — only injected when 2+ images are attached. */
+const MULTI_SCREENSHOT_INSTRUCTION =
+  `MULTIPLE SCREENSHOTS — ONE COMBINED TASK (mandatory):
+IMAGE 1 is the start. Each following image continues in capture order. You MUST:
+1. Read EVERY attached image fully before answering. Stitch them into one prompt, one codebase, one schema, or one document.
+2. Preserve order. When code, SQL, or a sentence continues on the next image, join it. Keep indentation, nesting, and structure.
+3. Treat overlapping or repeated lines as the same material, not a second question and not missing code. Exact duplicate frames are the same content.
+4. Combine every requirement, constraint, example, table, diagram relationship, and explicit instruction (including limits such as "do not use sorting", "do not modify existing code", or "use PostgreSQL"). Do not invent extra requirements. If an assumption is necessary, state it in one sentence.
+5. Do not treat each image as its own question.
+
+Accuracy while reading:
+- Keep similar identifiers distinct (variable, function, class, table, and column names).
+- Keep numeric values, negatives, decimals, dates, time zones, HTTP methods, and status codes as shown.
+- Read operators and comparisons as shown. Do not change them while reading.
+
+Answer the combined task, not a default template:
+- Coding or debugging: working code plus reasoning that matches that code. When the task is to find bugs, name each root cause, then the smallest fix that keeps original names and business rules.
+- SQL: use the engine the screens name. Use only tables and columns that appear. Check joins, WHERE versus HAVING, NULLs, GROUP BY, window functions, dates, and the requested columns and order. When sample rows are visible, walk the query against those rows before answering. Do not invent columns or use another engine's syntax.
+- Design or architecture: the components, flow, and trade-offs this question needs.
+- Conceptual, scenario, behavioral, or numeric: a direct answer. For numbers, show the calculation that produces the result. Do not add code unless the task asks for it.
+- Several requirements: address each one. Do not solve only the first.
+
+Check only what this task needs: edge cases the constraints imply; concurrency, locks, idempotency, or security when the task is about those; complexity when an implementation was requested. Do not add irrelevant edge cases or extra architecture.
+The explanation and the code or query must describe the same behavior. Do not claim a behavior the solution does not implement. Do not claim you ran or tested the code.`;
+
+function buildMultiScreenshotInstruction(databaseLanguage?: string): string {
+  const db = databaseLanguage?.trim();
+  if (!db) return MULTI_SCREENSHOT_INSTRUCTION;
+  return `${MULTI_SCREENSHOT_INSTRUCTION}
+- Settings database language is ${db}. Use it only when the combined task is SQL or database work and the screenshots do not name a different engine.`;
+}
+
+/** Drop byte-identical frames. First-seen order is kept. Overlapping but different frames stay. */
+export function dedupeScreenshotPayloads(images: string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const image of images) {
+    if (seen.has(image)) continue;
+    seen.add(image);
+    unique.push(image);
+  }
+  return unique;
+}
+
+/** Label attached only on the multi-image content path. */
+export function multiScreenshotFrameLabel(index: number, total: number): string {
+  const n = index + 1;
+  return `IMAGE ${n} of ${total} — capture order. Read this frame fully. It may continue code, schema, data, or instructions from an earlier frame, or it may be the only frame that states the task. Do not treat it as a separate question. Do not answer until every image has been read.`;
+}
+
+export function multiScreenshotLeadText(
+  userText: string,
+  capturedCount: number,
+  uniqueCount: number,
+): string {
+  const omitted =
+    uniqueCount < capturedCount
+      ? `\nExact duplicate frames were omitted (${capturedCount} captured, ${uniqueCount} unique, original order kept). Overlapping frames that are not byte-identical are still attached.`
+      : "";
+  const countLabel =
+    uniqueCount === 1 ? "There is 1 attached image below (IMAGE 1)." : `There are ${uniqueCount} attached images below (IMAGE 1…${uniqueCount}).`;
+  return `${userText}\n\n${countLabel} They are one task in capture order. Read every image before answering. Do not stop after IMAGE 1.${omitted}`;
+}
+
 /** When instruction text accompanies a screen image — roles stay clear for fusion. */
 const CURRENT_SCREEN_NOTE =
   `CURRENT SCREEN:\nThe attached image is the candidate's current on-screen state. Ignore Crack UI/overlay and login chrome. Never say you cannot view images.`;
+
+/** Prefer ordered multi-shot list; fall back to the single-image field. */
+export function resolveSolveImageBase64s(options: SolveOptions): string[] {
+  const multi = (options.imageBase64s || []).filter((value) => Boolean(value?.trim()));
+  if (multi.length > 0) return multi;
+  if (options.imageBase64?.trim()) return [options.imageBase64];
+  return [];
+}
 
 function pushTaskContextBlock(parts: string[], options: SolveOptions) {
   const taskContext = options.taskContext?.trim() || "";
@@ -880,6 +974,11 @@ ${SHARED_CONVERSATION_CONTINUITY_RULES}`,
   // Same round rules as voice. After evidence so P1→P5 order stays intact.
   pushInterviewRoundMandatoryBlocks(parts, options, question);
 
+  // Multi-shot only. A single Interactive capture keeps the historical user text.
+  if (resolveSolveImageBase64s(options).length > 1) {
+    parts.push(buildMultiScreenshotInstruction(options.databaseLanguage));
+  }
+
   return parts.join("\n\n");
 }
 
@@ -890,7 +989,8 @@ ${SHARED_CONVERSATION_CONTINUITY_RULES}`,
  */
 export function assembleSolveUserText(options: SolveOptions): string {
   const question = options.questionText?.trim() || "";
-  const hasImage = Boolean(options.imageBase64);
+  const imageCount = resolveSolveImageBase64s(options).length;
+  const hasImage = imageCount > 0;
 
   // Interactive: explicit evidence priority ordering (does not change API fields).
   if (options.interactiveHandsOn) {
@@ -904,7 +1004,10 @@ export function assembleSolveUserText(options: SolveOptions): string {
 
   // Image path (coding/design screenshot — omit resume for TTFT).
   const parts: string[] = [];
-  const attachedConversation = formatAttachedConversation(options, question);
+  // Prior Q&A is often a DSA step-format answer and makes this turn copy "Step 1 / Step 2"
+  // or claim later screenshots are "only the end". Multi-shot is a fresh stitched question.
+  const attachedConversation =
+    imageCount > 1 ? undefined : formatAttachedConversation(options, question);
   if (attachedConversation) {
     parts.push(attachedConversation);
   }
@@ -930,6 +1033,12 @@ export function assembleSolveUserText(options: SolveOptions): string {
 
   pushInterviewRoundMandatoryBlocks(parts, options, question);
 
+  // Multi-shot last so stitching rules override any earlier framing.
+  // Single image keeps historical prompt bytes unchanged (no multi block).
+  if (imageCount > 1) {
+    parts.push(buildMultiScreenshotInstruction(options.databaseLanguage));
+  }
+
   return parts.join("\n\n");
 }
 
@@ -944,7 +1053,8 @@ export async function buildStreamUserContent(
   options: SolveOptions,
 ): Promise<string | UserContent[]> {
   const question = options.questionText?.trim() || "";
-  const hasImage = Boolean(options.imageBase64);
+  const images = resolveSolveImageBase64s(options);
+  const hasImage = images.length > 0;
 
   if (!question && !hasImage) {
     throw new Error("Send a screenshot or paste the question text");
@@ -956,18 +1066,46 @@ export async function buildStreamUserContent(
     return text;
   }
 
-  // Multimodal: keep a real image_url part — never replace the screen with a text placeholder.
-  const prepared = await prepareVisionImage(options.imageBase64!, options.mimeType);
-  return [
-    { type: "text", text },
+  // Multimodal: real image_url part(s) — never replace the screen with a text placeholder.
+  // Single image: identical to the historical one-part payload (text then one image).
+  const detail = getAnswerImageDetail();
+  if (images.length === 1) {
+    const prepared = await prepareVisionImage(images[0]!, options.mimeType);
+    return [
+      { type: "text", text },
+      {
+        type: "image_url",
+        image_url: {
+          url: prepared.dataUrl,
+          detail,
+        },
+      },
+    ];
+  }
+
+  // Multi-shot: drop byte-identical frames, then label each remaining frame in order.
+  const frames = dedupeScreenshotPayloads(images);
+  const parts: UserContent[] = [
     {
+      type: "text",
+      text: multiScreenshotLeadText(text, images.length, frames.length),
+    },
+  ];
+  for (let i = 0; i < frames.length; i += 1) {
+    const prepared = await prepareVisionImage(frames[i]!, options.mimeType);
+    parts.push({
+      type: "text",
+      text: multiScreenshotFrameLabel(i, frames.length),
+    });
+    parts.push({
       type: "image_url",
       image_url: {
         url: prepared.dataUrl,
-        detail: getAnswerImageDetail(),
+        detail,
       },
-    },
-  ];
+    });
+  }
+  return parts;
 }
 
 function isBadExtractedQuestion(question: string) {
@@ -1159,6 +1297,16 @@ function pushInterviewRoundMandatoryBlocks(
   options: SolveOptions,
   question: string,
 ) {
+  // Multi Screenshot Mode: never DSA/HLD/LLD phased — one direct answer from all images.
+  if (resolveSolveImageBase64s(options).length > 1) {
+    if (question.trim()) {
+      parts.push(ANSWER_SCOPE_MANDATORY_BLOCK);
+      parts.push(ANSWER_INTEGRITY_MANDATORY_BLOCK);
+    }
+    parts.push(MULTI_SCREENSHOT_DIRECT_ANSWER_BLOCK);
+    return;
+  }
+
   if (question.trim()) {
     parts.push(ANSWER_SCOPE_MANDATORY_BLOCK);
   }
@@ -1702,6 +1850,7 @@ async function* streamCheapTwoStep(options: SolveOptions): AsyncGenerator<Stream
     liveExperienceYears: liveExperienceYears(groundedOptions),
     questionText: fullQuestion,
     imageBase64: groundedOptions.imageBase64,
+    imageBase64s: groundedOptions.imageBase64s,
     extraContext: groundedOptions.extraContext,
     outputLanguage: groundedOptions.outputLanguage,
     codeLanguage: groundedOptions.codeLanguage,
@@ -1974,6 +2123,7 @@ async function* streamFastSingleCall(options: SolveOptions): AsyncGenerator<Stre
     liveExperienceYears: liveExperienceYears(groundedOptions),
     questionText: groundedOptions.questionText,
     imageBase64: groundedOptions.imageBase64,
+    imageBase64s: groundedOptions.imageBase64s,
     extraContext: groundedOptions.extraContext,
     outputLanguage: groundedOptions.outputLanguage,
     codeLanguage: groundedOptions.codeLanguage,
@@ -2148,6 +2298,7 @@ export async function runSolveWithForcedModel(
     liveExperienceYears: liveExperienceYears(groundedOptions),
     questionText: groundedOptions.questionText,
     imageBase64: groundedOptions.imageBase64,
+    imageBase64s: groundedOptions.imageBase64s,
     extraContext: groundedOptions.extraContext,
     outputLanguage: groundedOptions.outputLanguage,
     codeLanguage: groundedOptions.codeLanguage,

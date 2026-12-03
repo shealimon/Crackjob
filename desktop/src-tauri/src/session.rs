@@ -19,6 +19,10 @@ pub struct Prefs {
     pub company_type: String,
     #[serde(default = "default_meeting_audio_language")]
     pub meeting_audio_language: String,
+    /// Optional multi-image screenshot solve. Missing/new prefs stay off.
+    /// The desktop boot path also clears a previously saved on-state.
+    #[serde(default)]
+    pub multiple_screenshot_mode: bool,
     pub overlay_opacity: f32,
     pub click_through: bool,
     #[serde(default)]
@@ -73,6 +77,7 @@ impl Default for Prefs {
             database_language: "PostgreSQL".into(),
             company_type: default_company_type(),
             meeting_audio_language: "English US".into(),
+            multiple_screenshot_mode: false,
             overlay_opacity: 0.75,
             click_through: true,
             resume_text: String::new(),

@@ -1,5 +1,6 @@
 "use client";
 
+import { GeistSans } from "geist/font/sans";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -14,6 +15,7 @@ function navLinkActive(pathname: string, href: string) {
 export function SiteHeader({ tone = "dark" }: { tone?: "dark" | "light" }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const light = tone === "light";
 
   // Close after navigation — never unmount Link on click (cancels App Router push).
@@ -21,34 +23,68 @@ export function SiteHeader({ tone = "dark" }: { tone?: "dark" | "light" }) {
     setOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (light) return;
+    const onScroll = () => setScrolled(window.scrollY > 20);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [light]);
+
+  const navLinkClass = (active: boolean) => {
+    if (light) {
+      return active ? "text-black" : "text-black/55 hover:text-black";
+    }
+    return `${GeistSans.className} text-[13px] font-medium leading-[17px] transition ${
+      active ? "text-white" : "text-white/70 hover:text-white/90"
+    }`;
+  };
+
   return (
     <header
       className={
         light
           ? "sticky top-0 z-50 border-b border-black/8 bg-[#f7f7f8]"
-          : "absolute inset-x-0 top-0 z-50 bg-transparent"
+          : "fixed inset-x-0 top-0 z-50 px-4 transition-all duration-300 xl:px-0"
       }
     >
-      <div className="mx-auto flex h-[84px] w-full max-w-6xl items-center justify-between gap-4 px-5 md:px-8">
-        <Link href="/" className={`relative z-10 shrink-0 ${light ? "dash-brand text-black" : ""}`}>
+      <div
+        className={
+          light
+            ? "mx-auto flex h-[84px] w-full max-w-6xl items-center justify-between gap-4 px-5 md:px-8"
+            : `relative mx-auto flex h-[54px] w-full max-w-[1112px] items-center justify-between rounded-2xl border py-2 transition-all duration-300 ${
+                scrolled
+                  ? "mt-3 border-white/12 bg-[#120d0a]/92 px-4 shadow-[0_12px_36px_rgba(0,0,0,0.6)] backdrop-blur-xl"
+                  : "mt-6 border-transparent bg-transparent px-2 xl:px-0"
+              }`
+        }
+      >
+        <Link
+          href="/"
+          className={`relative z-[60] flex shrink-0 items-center gap-2 transition-colors ${
+            light ? "dash-brand text-black" : "text-white hover:text-white/80"
+          }`}
+        >
           <BrandMark />
         </Link>
 
-        <nav className="absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-6 lg:flex">
+        <nav
+          className={
+            light
+              ? "absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-6 lg:flex"
+              : `${GeistSans.className} absolute inset-0 hidden items-center justify-center gap-6 xl:flex`
+          }
+        >
           {NAV_LINKS.map((link) => {
             const active = navLinkActive(pathname, link.href);
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`inline-flex items-center gap-1.5 font-display text-[15px] font-medium tracking-[-0.01em] transition ${
+                className={`relative z-20 inline-flex items-center gap-1.5 whitespace-nowrap transition ${
                   light
-                    ? active
-                      ? "text-black"
-                      : "text-black/55 hover:text-black"
-                    : active
-                      ? "text-white"
-                      : "text-white/70 hover:text-white"
+                    ? `font-display text-[15px] font-medium tracking-[-0.01em] ${navLinkClass(active)}`
+                    : navLinkClass(active)
                 }`}
               >
                 {link.label}
@@ -66,12 +102,14 @@ export function SiteHeader({ tone = "dark" }: { tone?: "dark" | "light" }) {
           })}
         </nav>
 
-        <div className="hidden items-center gap-5 lg:flex">
+        <div className={`relative z-[60] hidden items-center ${light ? "gap-5 lg:flex" : "gap-2 xl:flex"}`}>
           <Link
             href="/login"
-            className={`font-display text-[16px] font-medium tracking-[-0.01em] transition ${
-              light ? "text-black/55 hover:text-black" : "text-white/70 hover:text-white"
-            }`}
+            className={
+              light
+                ? "font-display text-[16px] font-medium tracking-[-0.01em] text-black/55 transition hover:text-black"
+                : `${GeistSans.className} px-4 py-2.5 text-[13px] font-semibold leading-[17px] text-white/70 transition hover:text-white`
+            }
           >
             Login
           </Link>
@@ -80,16 +118,16 @@ export function SiteHeader({ tone = "dark" }: { tone?: "dark" | "light" }) {
             className={
               light
                 ? "inline-flex h-10 items-center rounded-full bg-black px-5 font-display text-[14px] font-semibold tracking-[-0.01em] text-white transition hover:bg-black/85"
-                : "inline-flex h-10 items-center rounded-full bg-white px-5 font-display text-[14px] font-semibold tracking-[-0.01em] text-[#0b0705] transition hover:bg-[#eaeaeb]"
+                : `${GeistSans.className} inline-flex h-[38px] items-center rounded-full bg-white px-5 text-[13px] font-semibold text-[#0b0705] transition hover:bg-[#eaeaeb]`
             }
           >
-            Try for Free
+            Signup
           </Link>
         </div>
 
         <button
           type="button"
-          className={`relative z-10 grid size-10 place-items-center rounded-full lg:hidden ${
+          className={`relative z-[60] grid size-10 place-items-center rounded-full ${light ? "lg:hidden" : "xl:hidden"} ${
             light
               ? "border border-black/10 bg-white text-black"
               : "border border-white/15 bg-white/5 text-foreground"
@@ -110,9 +148,7 @@ export function SiteHeader({ tone = "dark" }: { tone?: "dark" | "light" }) {
 
       {open ? (
         <div
-          className={`border-t px-5 py-4 lg:hidden ${
-            light ? "border-black/8 bg-white" : "border-white/10 bg-[#0b0705]"
-          }`}
+          className={`border-t px-5 py-4 ${light ? "border-black/8 bg-white lg:hidden" : "mt-2 rounded-2xl border border-white/12 bg-[#140e0a]/95 backdrop-blur-xl xl:hidden"}`}
         >
           <div className="mx-auto flex max-w-6xl flex-col gap-1 font-display text-[17px] font-medium tracking-[-0.01em]">
             {NAV_LINKS.map((link) => (
@@ -153,7 +189,7 @@ export function SiteHeader({ tone = "dark" }: { tone?: "dark" | "light" }) {
                 light ? "bg-black text-white" : "bg-white text-[#0b0705]"
               }`}
             >
-              Try for Free
+              Signup
             </Link>
           </div>
         </div>

@@ -444,6 +444,41 @@ export function mergeUtterance(previous: string, next: string) {
   return `${left} ${right}`.trim();
 }
 
+/**
+ * Live STT of a long question only hears the latest few seconds. Stitch that
+ * ending onto text we already have when they share words. Never concatenate
+ * a non-overlapping tail — that duplicates the question and the answer follows
+ * the garbled line.
+ * Returns null when the tail does not continue `previous` (caller keeps `previous`).
+ */
+export function stitchTailPreview(previous: string, tail: string): string | null {
+  const left = previous.trim();
+  const right = tail.trim();
+  if (!right) return null;
+  if (!left) return right;
+
+  const leftN = normalizeUtterance(left).replace(/[?.!,;:]+$/g, "");
+  const rightN = normalizeUtterance(right).replace(/[?.!,;:]+$/g, "");
+  if (!leftN || !rightN) return null;
+  if (leftN.includes(rightN)) return left;
+  if (rightN.includes(leftN)) return right;
+
+  const leftWords = left.split(/\s+/);
+  const rightWords = right.split(/\s+/);
+  let overlap = 0;
+  const max = Math.min(14, leftWords.length, rightWords.length);
+  for (let n = max; n >= 2; n -= 1) {
+    const a = stripEndingPunctuation(leftWords.slice(-n).join(" ").toLowerCase());
+    const b = stripEndingPunctuation(rightWords.slice(0, n).join(" ").toLowerCase());
+    if (a === b) {
+      overlap = n;
+      break;
+    }
+  }
+  if (overlap < 2) return null;
+  return [...leftWords, ...rightWords.slice(overlap)].join(" ").trim();
+}
+
 const EXPLICIT_FOLLOW_UP =
   /\b(what if|how about|how would|instead|without|with sorted|follow[- ]?up|modify|change (the|it|this)|another (approach|way|solution|method|constraint|option)|other (approach|way|solution|method)|different (approach|way|solution|method)|alternate|alternative|brute[- ]?force|optimize(?:\s+it|\s+further|\s+this)?|optimis(?:e|ation)|better (approach|way|solution|complexity)|time complexity|space complexity|edge case|handle when|duplicate|negative numbers|empty array|return all|not just|any order|k sorted|two pointers|do it in|what about|same problem|variant|variation|tweak|assume|given that|if the array|if we|but what|one more|and if|still works|works when|time limit|memory limit|constant space|O\(1\)|O\(n\)|log n|sorted order|unsorted|distinct|unique|constraints change|write (?:the )?(?:code|solution)|now (?:write|solve|do|try|implement)|try (?:again|another)|same (?:question|problem|one)|continue|go on|go ahead|yes please|please proceed|proceed|next (?:step|part)|walk (?:me )?through|dry[- ]?run|trace|explain (?:that|this|the|your)|why (?:this|that|not|did|would|do|use)|trade[- ]?off|use cases?|pros?(?: and cons)?|cons\b|advantages?|disadvantages?|when (?:would|do|should) (?:you|we|i)|real[- ]?world|in practice|tell me more|go deeper|elaborate|more detail|give (?:me )?(?:an? )?example|code example|example code|sample code|show (?:me )?(?:the )?code|give (?:me )?(?:a |an |the )?(?:code|example|snippet)|(?:can|could|would) you (?:please )?(?:give|show|write|share|provide|add|include|explain that|explain this))\b/i;
 
