@@ -62,6 +62,16 @@ export type AnswerEntry = {
   interactiveHandsOn?: boolean;
 };
 
+/** Lightweight Auto Answer status shown in the overlay header. */
+export type AutoAnswerStatus =
+  | "listening"
+  | "transcribing"
+  | "detecting"
+  | "generating"
+  | "ready"
+  | "error"
+  | "paused";
+
 export type OverlayPayload = {
   mode: InterviewModeId;
   analyzing?: boolean;
@@ -77,6 +87,12 @@ export type OverlayPayload = {
   screenshotPending?: boolean;
   /** Multi Screenshot toggle — captures stay held in memory, not shown in output. */
   multipleScreenshotMode?: boolean;
+  /** Auto Answer toggle state (audio workflow). */
+  autoAnswer?: boolean;
+  /** Auto Answer status chip — only meaningful while `autoAnswer` is on. */
+  autoAnswerStatus?: AutoAnswerStatus;
+  /** Short reason shown next to the status (error text, "waiting for the rest"…). */
+  autoAnswerDetail?: string | null;
   /** Interactive / Hands-on capability armed for this interview. */
   interactiveHandsOn?: boolean;
   listening?: boolean;
@@ -137,6 +153,12 @@ export type Prefs = {
    * Every app launch starts false. Turning it on lasts only for that run.
    */
   multipleScreenshotMode: boolean;
+  /**
+   * Auto Answer for the audio workflow. Off by default (and for every existing
+   * install). When on, a completed spoken interview question is answered
+   * without Ctrl+Enter; Ctrl+Enter keeps working as a manual override.
+   */
+  autoAnswer: boolean;
   overlayOpacity: number;
   clickThrough: boolean;
   resumeText: string;
@@ -160,4 +182,13 @@ export type AudioChunk = {
   audioBase64: string;
   durationMs: number;
   sampleRate: number;
+  /** Progress preview heard only the end of a longer utterance. */
+  tail?: boolean;
+};
+
+export type LivePcm = {
+  pcmBase64: string;
+  sampleRate: number;
+  durationMs: number;
+  speech: boolean;
 };

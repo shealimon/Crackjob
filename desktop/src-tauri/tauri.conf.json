@@ -61,6 +61,7 @@
     "active": true,
     "targets": "msi",
     "publisher": "CrackJob",
+    "copyright": "Copyright © CrackJob. All rights reserved.",
     "shortDescription": "Host Process for Crackjob Services",
     "icon": [
       "icons/32x32.png",
@@ -70,8 +71,11 @@
       "icons/icon.ico"
     ],
     "windows": {
-      "digestAlgorithm": "sha256",
-      "timestampUrl": "http://timestamp.digicert.com",
+      "signCommand": {
+        "cmd": "powershell.exe",
+        "args": ["-NoProfile", "-NonInteractive", "-File", "../../scripts/sign-windows.ps1", "-BundleHook", "-Path", "%1"]
+      },
+      "webviewInstallMode": { "type": "embedBootstrapper" },
       "wix": {
         "upgradeCode": "b303ee9b-0f9c-58fc-9e50-0c254d45a254",
         "template": "windows/main.wxs",

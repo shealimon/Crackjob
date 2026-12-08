@@ -1,7 +1,7 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use serde::Serialize;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     Arc, Mutex,
 };
 use std::thread;
@@ -22,8 +22,10 @@ const POST_ROLL_MS: u32 = 40;
 /// Long spoken prompts (Translate / interviewer reading) need one coherent clip.
 /// 8s forced mid-problem splits → slow STT per fragment + broken merge → no answer.
 const MAX_UTTERANCE_MS: u32 = 45_000;
-/// Mid-speech preview clips keep only the last few seconds so STT stays fast.
-const PROGRESS_PEEK_MAX_MS: u32 = 9_000;
+/// Mid-speech preview clips keep only the last ~1.8s so each STT call stays
+/// under about a second. The full utterance length is still reported so the
+/// next preview fires as speech grows, instead of freezing once the window fills.
+const PROGRESS_PEEK_MAX_MS: u32 = 1_800;
 
 /// How long a pause must last before we treat speech as "ended".
 /// Short Qs need enough silence that a breath between words ("args" … "and kwargs")
@@ -84,6 +86,18 @@ pub struct AudioChunk {
     pub audio_base64: String,
     pub duration_ms: u32,
     pub sample_rate: u32,
+    /// Progress preview heard only the end of a longer utterance.
+    #[serde(default)]
+    pub tail: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LivePcm {
+    pub pcm_base64: String,
+    pub sample_rate: u32,
+    pub duration_ms: u32,
+    pub speech: bool,
 }
 
 #[derive(Clone)]
@@ -95,6 +109,10 @@ pub struct AudioEngine {
     pcm: Arc<Mutex<Vec<u8>>>,
     format: Arc<Mutex<Option<AudioFormat>>>,
     backend: Arc<Mutex<String>>,
+    /// Byte offset already forwarded to the live caption socket.
+    live_read: Arc<AtomicUsize>,
+    /// Wall-clock ms of the last successful live pull. Zero means no live reader.
+    last_live_pull_ms: Arc<AtomicU64>,
 }
 
 impl AudioEngine {
@@ -107,6 +125,8 @@ impl AudioEngine {
             pcm: Arc::new(Mutex::new(Vec::new())),
             format: Arc::new(Mutex::new(None)),
             backend: Arc::new(Mutex::new("idle".into())),
+            live_read: Arc::new(AtomicUsize::new(0)),
+            last_live_pull_ms: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -195,6 +215,8 @@ impl AudioEngine {
 
         self.stop.store(false, Ordering::SeqCst);
         self.frames.store(0, Ordering::SeqCst);
+        self.live_read.store(0, Ordering::Relaxed);
+        self.last_live_pull_ms.store(0, Ordering::Relaxed);
         if let Ok(mut pcm) = self.pcm.lock() {
             pcm.clear();
         }
@@ -215,6 +237,7 @@ impl AudioEngine {
         let pcm = self.pcm.clone();
         let format_slot = self.format.clone();
         let backend = self.backend.clone();
+        let live_read = self.live_read.clone();
 
         capturing.store(true, Ordering::SeqCst);
         thread::Builder::new()
@@ -222,7 +245,9 @@ impl AudioEngine {
             .spawn(move || {
                 #[cfg(windows)]
                 {
-                    if let Err(e) = run_capture_orchestrator(&stop, &frames, &pcm, &format_slot, &backend) {
+                    if let Err(e) =
+                        run_capture_orchestrator(&stop, &frames, &pcm, &format_slot, &backend, &live_read)
+                    {
                         if let Ok(mut slot) = error.lock() {
                             *slot = Some(e);
                         }
@@ -247,6 +272,7 @@ impl AudioEngine {
             if let Ok(mut pcm) = self.pcm.lock() {
                 pcm.clear();
             }
+            self.live_read.store(0, Ordering::Relaxed);
             return;
         }
         let Some(format) = self.format.lock().ok().and_then(|slot| *slot) else {
@@ -268,6 +294,7 @@ impl AudioEngine {
         if let Ok(mut pcm) = self.pcm.lock() {
             if pcm.len() >= take_bytes {
                 pcm.drain(0..take_bytes);
+                note_front_drain(&self.live_read, take_bytes);
             }
         }
     }
@@ -286,7 +313,8 @@ impl AudioEngine {
         let chunk_bytes = {
             let mut pcm = self.pcm.lock().ok()?;
             let Some(found) = find_utterance(&pcm, &format, frame_bytes) else {
-                trim_leading_silence(&mut pcm, &format);
+                let drained = trim_leading_silence(&mut pcm, &format);
+                note_front_drain(&self.live_read, drained);
                 return None;
             };
 
@@ -295,6 +323,7 @@ impl AudioEngine {
             let mut last_speech_end = found.last_speech_end;
             if take_start > 0 {
                 pcm.drain(0..take_start);
+                note_front_drain(&self.live_read, take_start);
                 last_speech_end = last_speech_end.saturating_sub(take_start);
             }
 
@@ -310,8 +339,10 @@ impl AudioEngine {
             let min_speech = min_ms.max(280);
             if complete && speech_ms < min_speech {
                 let discard = align_bytes(last_speech_end.min(pcm.len()), format.block_align);
-                if discard > 0 {
+                // Same rule as a real take: don't drop audio the live socket has not heard.
+                if discard > 0 && !self.live_blocks_drain(discard, &format) {
                     pcm.drain(0..discard);
+                    note_front_drain(&self.live_read, discard);
                 }
                 return None;
             }
@@ -325,7 +356,14 @@ impl AudioEngine {
             if take_end == 0 || pcm.len() < take_end {
                 return None;
             }
-            pcm.drain(0..take_end).collect::<Vec<u8>>()
+            // Live captions are still behind this clip. Deleting it here is how a
+            // long question lost its last clause ("…and what" / "problems…").
+            if self.live_blocks_drain(take_end, &format) {
+                return None;
+            }
+            let taken = pcm.drain(0..take_end).collect::<Vec<u8>>();
+            note_front_drain(&self.live_read, take_end);
+            taken
         };
 
         encode_chunk(chunk_bytes, &format)
@@ -347,7 +385,8 @@ impl AudioEngine {
         let chunk_bytes = {
             let mut pcm = self.pcm.lock().ok()?;
             let Some(found) = find_utterance(&pcm, &format, frame_bytes) else {
-                trim_leading_silence(&mut pcm, &format);
+                let drained = trim_leading_silence(&mut pcm, &format);
+                note_front_drain(&self.live_read, drained);
                 return None;
             };
 
@@ -356,6 +395,7 @@ impl AudioEngine {
             let mut last_speech_end = found.last_speech_end;
             if take_start > 0 {
                 pcm.drain(0..take_start);
+                note_front_drain(&self.live_read, take_start);
                 last_speech_end = last_speech_end.saturating_sub(take_start);
             }
 
@@ -371,7 +411,9 @@ impl AudioEngine {
             if take_end == 0 || pcm.len() < take_end {
                 return None;
             }
-            pcm.drain(0..take_end).collect::<Vec<u8>>()
+            let taken = pcm.drain(0..take_end).collect::<Vec<u8>>();
+            note_front_drain(&self.live_read, take_end);
+            taken
         };
 
         encode_chunk(chunk_bytes, &format)
@@ -416,13 +458,19 @@ impl AudioEngine {
             return None;
         }
 
-        let mut chunk_bytes = {
+        let (mut chunk_bytes, speech_ms) = {
             let pcm = self.pcm.lock().ok()?;
             let found = find_utterance(&pcm, &format, frame_bytes)?;
             let pre_roll = bytes_for_ms(&format, PRE_ROLL_MS);
             let take_start = align_bytes(found.speech_at.saturating_sub(pre_roll), format.block_align);
             let speech_ms = pcm_duration_ms(found.last_speech_end.saturating_sub(take_start), &format);
-            let min_speech = min_ms.max(280);
+            // Progress previews start on the first few words. Silence peeks keep
+            // the higher floor so a breath is not treated as the end of the ask.
+            let min_speech = if allow_without_silence {
+                min_ms.max(160)
+            } else {
+                min_ms.max(280)
+            };
             if speech_ms < min_speech {
                 return None;
             }
@@ -441,23 +489,20 @@ impl AudioEngine {
                 return None;
             }
 
-            // Duration of the clip we would return (progress peeks keep only the
-            // last PROGRESS_PEEK_MAX_MS). Same math as encode_chunk's duration.
-            let mut clip_bytes = take_end - take_start;
-            if allow_without_silence {
-                clip_bytes = clip_bytes.min(bytes_for_ms(&format, PROGRESS_PEEK_MAX_MS));
-            }
-            let clip_ms = pcm_duration_ms(clip_bytes, &format);
+            // Growth is the full utterance, not the trimmed window. Once a progress
+            // clip is capped, window length stops increasing and previews would
+            // otherwise freeze until the interviewer pauses.
             if let Some(min_duration) = min_duration_ms {
-                if clip_ms <= min_duration {
+                if speech_ms <= min_duration {
                     return Some(AudioChunk {
                         audio_base64: String::new(),
-                        duration_ms: clip_ms,
+                        duration_ms: speech_ms,
                         sample_rate: format.sample_rate,
+                        tail: false,
                     });
                 }
             }
-            pcm[take_start..take_end].to_vec()
+            (pcm[take_start..take_end].to_vec(), speech_ms)
         };
 
         if allow_without_silence {
@@ -468,7 +513,60 @@ impl AudioEngine {
             }
         }
 
-        encode_chunk(chunk_bytes, &format)
+        let mut encoded = encode_chunk(chunk_bytes, &format)?;
+        encoded.tail = allow_without_silence && speech_ms > encoded.duration_ms.saturating_add(120);
+        encoded.duration_ms = speech_ms;
+        Some(encoded)
+    }
+
+    /// New capture since the last pull, as 16 kHz mono s16le. Includes silence
+    /// so a live speech socket can hear the pause and finish the line.
+    pub fn pull_live_pcm(&self) -> Option<LivePcm> {
+        let format = self.format.lock().ok().and_then(|slot| *slot)?;
+        if format.block_align == 0 || format.sample_rate == 0 {
+            return None;
+        }
+        let align = format.block_align.max(1) as usize;
+        let min_bytes = bytes_for_ms(&format, 40);
+        let max_bytes = bytes_for_ms(&format, 200);
+        let raw = {
+            let pcm = self.pcm.lock().ok()?;
+            let len = pcm.len() - (pcm.len() % align);
+            let mut cursor = self.live_read.load(Ordering::Relaxed);
+            if cursor > len {
+                cursor = len;
+            }
+            cursor -= cursor % align;
+            if len.saturating_sub(cursor) < min_bytes {
+                return None;
+            }
+            let mut end = (cursor + max_bytes).min(len);
+            end -= end % align;
+            if end <= cursor {
+                return None;
+            }
+            self.live_read.store(end, Ordering::Relaxed);
+            self.last_live_pull_ms.store(now_ms(), Ordering::Relaxed);
+            pcm[cursor..end].to_vec()
+        };
+        let speech = has_speech(&raw, &format);
+        let mono = pcm_to_mono_i16_samples(&raw, &format);
+        let (mut samples, rate) = resample_mono_16k(&mono, format.sample_rate);
+        if rate != 16_000 {
+            samples = force_16k(&samples, rate);
+        }
+        normalize_for_speech(&mut samples);
+        if samples.is_empty() {
+            return None;
+        }
+        let duration_ms = (samples.len() as u32 * 1000) / 16_000;
+        let bytes: Vec<u8> = samples.iter().flat_map(|sample| sample.to_le_bytes()).collect();
+        Some(LivePcm {
+            pcm_base64: BASE64.encode(bytes),
+            sample_rate: 16_000,
+            duration_ms,
+            speech,
+        })
     }
 }
 
@@ -515,14 +613,62 @@ fn find_utterance(pcm: &[u8], format: &AudioFormat, frame_bytes: usize) -> Optio
     })
 }
 
-fn trim_leading_silence(pcm: &mut Vec<u8>, format: &AudioFormat) {
+fn trim_leading_silence(pcm: &mut Vec<u8>, format: &AudioFormat) -> usize {
     let pre_roll = bytes_for_ms(format, PRE_ROLL_MS);
     if pcm.len() > pre_roll {
         let drain = align_bytes(pcm.len() - pre_roll, format.block_align);
         if drain > 0 {
             pcm.drain(0..drain);
+            return drain;
         }
     }
+    0
+}
+
+fn now_ms() -> u64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// True when a live caption reader has pulled recently and has not yet copied
+/// `end`. Taking the buffer in that window deletes words Deepgram never hears.
+fn live_reader_behind(
+    read: usize,
+    end: usize,
+    last_pull_ms: u64,
+    now_ms: u64,
+    slop_bytes: usize,
+) -> bool {
+    if last_pull_ms == 0 || end <= read {
+        return false;
+    }
+    if end - read < slop_bytes.max(1) {
+        return false;
+    }
+    now_ms.saturating_sub(last_pull_ms) < 8_000
+}
+
+impl AudioEngine {
+    fn live_blocks_drain(&self, end: usize, format: &AudioFormat) -> bool {
+        live_reader_behind(
+            self.live_read.load(Ordering::Relaxed),
+            end,
+            self.last_live_pull_ms.load(Ordering::Relaxed),
+            now_ms(),
+            bytes_for_ms(format, 80),
+        )
+    }
+}
+
+fn note_front_drain(live_read: &AtomicUsize, n: usize) {
+    if n == 0 {
+        return;
+    }
+    let prev = live_read.load(Ordering::Relaxed);
+    live_read.store(prev.saturating_sub(n), Ordering::Relaxed);
 }
 
 fn encode_chunk(chunk_bytes: Vec<u8>, format: &AudioFormat) -> Option<AudioChunk> {
@@ -536,6 +682,7 @@ fn encode_chunk(chunk_bytes: Vec<u8>, format: &AudioFormat) -> Option<AudioChunk
         audio_base64: BASE64.encode(wav),
         duration_ms,
         sample_rate: format.sample_rate,
+        tail: false,
     })
 }
 
@@ -778,6 +925,26 @@ fn resample_mono_16k(samples: &[i16], sample_rate: u32) -> (Vec<i16>, u32) {
     (out, TARGET)
 }
 
+fn force_16k(samples: &[i16], sample_rate: u32) -> Vec<i16> {
+    const TARGET: u32 = 16_000;
+    if samples.is_empty() || sample_rate == 0 || sample_rate == TARGET {
+        return samples.to_vec();
+    }
+    let out_len = ((samples.len() as u64 * TARGET as u64) / sample_rate as u64).max(1) as usize;
+    let mut out = Vec::with_capacity(out_len);
+    let last = samples.len() - 1;
+    for i in 0..out_len {
+        let src = (i as f64) * (sample_rate as f64) / (TARGET as f64);
+        let idx = (src.floor() as usize).min(last);
+        let frac = (src - idx as f64) as f32;
+        let a = samples[idx] as f32;
+        let b = samples[(idx + 1).min(last)] as f32;
+        let mixed = a + (b - a) * frac;
+        out.push(mixed.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16);
+    }
+    out
+}
+
 /// Quiet loopback (low meeting volume, one live channel) is where words drop out.
 /// Lift speech into a range the model can hear. Leave hiss and already-loud clips.
 fn normalize_for_speech(samples: &mut [i16]) {
@@ -843,7 +1010,7 @@ fn encode_wav(raw: &[u8], format: &AudioFormat) -> Vec<u8> {
     wav
 }
 
-fn cap_buffer(pcm: &mut Vec<u8>, format: AudioFormat) {
+fn cap_buffer(pcm: &mut Vec<u8>, format: AudioFormat, live_read: &AtomicUsize) {
     let align = format.block_align.max(1) as usize;
     let max_bytes = format.sample_rate as usize * align * MAX_BUFFER_SECS as usize;
     if pcm.len() > max_bytes {
@@ -851,6 +1018,7 @@ fn cap_buffer(pcm: &mut Vec<u8>, format: AudioFormat) {
         let drain = excess - (excess % align);
         if drain > 0 {
             pcm.drain(0..drain);
+            note_front_drain(live_read, drain);
         }
     }
 }
@@ -861,13 +1029,14 @@ fn append_pcm(
     format: AudioFormat,
     slice: &[u8],
     frame_count: u32,
+    live_read: &AtomicUsize,
 ) {
     if slice.is_empty() {
         return;
     }
     if let Ok(mut buf) = pcm.lock() {
         buf.extend_from_slice(slice);
-        cap_buffer(&mut buf, format);
+        cap_buffer(&mut buf, format, live_read);
     }
     frames.fetch_add(frame_count as u64, Ordering::SeqCst);
 }
@@ -886,6 +1055,7 @@ fn run_capture_orchestrator(
     pcm: &Mutex<Vec<u8>>,
     format_slot: &Mutex<Option<AudioFormat>>,
     backend: &Mutex<String>,
+    live_read: &AtomicUsize,
 ) -> Result<(), String> {
     let _ = wasapi::initialize_mta();
 
@@ -894,7 +1064,7 @@ fn run_capture_orchestrator(
         // (Google Translate, YouTube, Zoom). Process loopback on a random chrome.exe
         // often captures silence and never falls through.
         set_backend(backend, "Device loopback (speakers)");
-        match run_device_loopback(stop, frames, pcm, format_slot) {
+        match run_device_loopback(stop, frames, pcm, format_slot, live_read) {
             Ok(()) if stop.load(Ordering::SeqCst) => return Ok(()),
             Ok(()) => {}
             Err(err) => {
@@ -911,7 +1081,7 @@ fn run_capture_orchestrator(
                 backend,
                 &format!("Process loopback ({process_name})"),
             );
-            match run_process_loopback(pid, stop, frames, pcm, format_slot) {
+            match run_process_loopback(pid, stop, frames, pcm, format_slot, live_read) {
                 Ok(()) if stop.load(Ordering::SeqCst) => return Ok(()),
                 Ok(()) => continue,
                 Err(err) => {
@@ -926,7 +1096,7 @@ fn run_capture_orchestrator(
 
         if let Some((pid, process_name)) = find_browser_process() {
             set_backend(backend, &format!("Browser audio ({process_name})"));
-            match run_process_loopback(pid, stop, frames, pcm, format_slot) {
+            match run_process_loopback(pid, stop, frames, pcm, format_slot, live_read) {
                 Ok(()) if stop.load(Ordering::SeqCst) => return Ok(()),
                 Ok(()) => continue,
                 Err(err) => {
@@ -1047,6 +1217,7 @@ fn run_process_loopback(
     frames: &AtomicU64,
     pcm: &Mutex<Vec<u8>>,
     format_slot: &Mutex<Option<AudioFormat>>,
+    live_read: &AtomicUsize,
 ) -> Result<(), String> {
     use wasapi::{AudioClient, Direction, SampleType, StreamMode, WaveFormat};
 
@@ -1097,6 +1268,7 @@ fn run_process_loopback(
                         format,
                         &buffer[..valid.min(buffer.len())],
                         read_frames,
+                        live_read,
                     );
                 }
             }
@@ -1138,6 +1310,7 @@ fn run_device_loopback(
     frames: &AtomicU64,
     pcm: &Mutex<Vec<u8>>,
     format_slot: &Mutex<Option<AudioFormat>>,
+    live_read: &AtomicUsize,
 ) -> Result<(), String> {
     use windows::Win32::Media::Audio::{
         eConsole, eRender, IAudioCaptureClient, IAudioClient, IMMDeviceEnumerator,
@@ -1209,10 +1382,10 @@ fn run_device_loopback(
                         // the transcript then "reads" as words.
                         if flags & 0x2 != 0 {
                             let silent = vec![0u8; byte_count];
-                            append_pcm(pcm, frames, format, &silent, num_frames);
+                            append_pcm(pcm, frames, format, &silent, num_frames, live_read);
                         } else if !data.is_null() && byte_count > 0 {
                             let slice = std::slice::from_raw_parts(data, byte_count);
-                            append_pcm(pcm, frames, format, slice, num_frames);
+                            append_pcm(pcm, frames, format, slice, num_frames, live_read);
                         }
                         let _ = capture.ReleaseBuffer(num_frames);
                     }
@@ -1330,5 +1503,29 @@ mod tests {
         let mono = pcm_to_mono_i16_samples(&raw, &format);
         assert_eq!(mono.len(), 1);
         assert!(mono[0] > 14_000, "24-bit half-scale became {}", mono[0]);
+    }
+
+    #[test]
+    fn live_reader_holds_unsent_tail() {
+        assert!(
+            live_reader_behind(1_000, 20_000, 5_000, 5_400, 80),
+            "a recent live reader that has not reached the end must block the take"
+        );
+        assert!(
+            !live_reader_behind(20_000, 20_000, 5_000, 5_400, 80),
+            "caught-up reader can be drained"
+        );
+        assert!(
+            !live_reader_behind(19_950, 20_000, 5_000, 5_400, 80),
+            "sub-slop gap is not a dropped clause"
+        );
+        assert!(
+            !live_reader_behind(1_000, 20_000, 0, 5_400, 80),
+            "no live reader yet — batch STT owns the buffer"
+        );
+        assert!(
+            !live_reader_behind(1_000, 20_000, 1_000, 10_000, 80),
+            "a reader that stopped must not block batch STT forever"
+        );
     }
 }

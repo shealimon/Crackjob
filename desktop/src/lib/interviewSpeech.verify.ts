@@ -9,6 +9,8 @@ import {
   isFollowUpQuestion,
   isIncompleteCodingPrompt,
   isIncompleteDifferenceQuestion,
+  isIncompleteNumericComparator,
+  isDanglingComparatorPhrase,
   isInterviewerProceedReply,
   isNewIndependentQuestion,
   isQuestionExtension,
@@ -22,6 +24,10 @@ import {
   looksLikeStandaloneCodingProblem,
   looksLikeStandaloneDesignProblem,
   mergeUtterance,
+  reconcileSttFragments,
+  cleanSttDraft,
+  isSttPhraseRevision,
+  isIncompleteBetweenRange,
   stitchTailPreview,
   buildThreadConversationContext,
   shouldAttachConversationContext,
@@ -200,8 +206,145 @@ const TTS_TAIL =
   "You are given an integer array. I want you to find the largest element in the array. For example, if the array is 3, 7, 2, 9. Five, the answer should be. Please explain your approach";
 const TTS_FULL = `${TTS_TAIL} first and then write the code`;
 
+const PROJECT_CUT =
+  "Tell me about the most complex project you are currently working on. What was your role, and what";
+const PROJECT_FULL =
+  "Tell me about the most complex project you are currently working on. What was your role and what problems did you personally solve.";
+assert(isTruncatedQuestion(PROJECT_CUT), "role and what is still mid-question");
+assert(!isTruncatedQuestion(PROJECT_FULL), "full project question is not truncated");
+assert(!isCompleteSpokenQuestion(PROJECT_CUT), "cut project ask must not flush as complete");
+assert(
+  isUtteranceContinuation(PROJECT_CUT, "problems did you personally solve."),
+  "problems clause continues the project question",
+);
+assert(
+  mergeUtterance(PROJECT_CUT, "problems did you personally solve.")
+    .toLowerCase()
+    .includes("personally solve"),
+  "merged project question keeps the ending",
+);
+
 assert(isTruncatedQuestion(TTS_TAIL), "STT ending at approach is truncated");
 assert(!isTruncatedQuestion(TTS_FULL), "full coding prompt with write the code is not truncated");
+
+const SQL_SALARY_DANGLING =
+  "Write a query to retrieve all employees whose salary is greater than";
+const SQL_SALARY_CUT =
+  "Write a query to retrieve all employees whose salary is greater than 50";
+const SQL_SALARY_FULL =
+  "Write a query to retrieve all employees whose salary is greater than 50000";
+assert(isDanglingComparatorPhrase(SQL_SALARY_DANGLING), "comparator without threshold");
+assert(isTruncatedQuestion(SQL_SALARY_DANGLING), "dangling comparator is truncated");
+assert(!isCompleteSpokenQuestion(SQL_SALARY_DANGLING), "do not flush before threshold");
+assert(
+  isUtteranceContinuation(SQL_SALARY_DANGLING, "50000"),
+  "threshold digits continue dangling comparator",
+);
+assert(
+  mergeUtterance(SQL_SALARY_DANGLING, "50000").includes("50000"),
+  "merge keeps salary threshold",
+);
+assert(isIncompleteNumericComparator(SQL_SALARY_CUT), "salary threshold 50 is incomplete");
+assert(!isIncompleteNumericComparator(SQL_SALARY_FULL), "full salary threshold is complete");
+assert(isTruncatedQuestion(SQL_SALARY_CUT), "cut salary comparator is truncated");
+assert(!isTruncatedQuestion(SQL_SALARY_FULL), "full salary ask is not truncated");
+assert(!isCompleteSpokenQuestion(SQL_SALARY_CUT), "do not flush salary ask at 50");
+assert(isCompleteSpokenQuestion(SQL_SALARY_FULL), "full salary sql ask is complete");
+assert(
+  isQuestionExtension(SQL_SALARY_CUT, SQL_SALARY_FULL),
+  "50 → 50000 is same ask extension",
+);
+
+const NTH_CUT = "Find the nth highest salary without";
+const NTH_FULL = "Find the Nth highest salary without using LIMIT";
+assert(isTruncatedQuestion(NTH_CUT), "hanging 'without' is not a finished question");
+assert(!isTruncatedQuestion(NTH_FULL), "full nth-salary ask is complete");
+assert(isQuestionExtension(NTH_CUT, NTH_FULL), "using LIMIT continues the same ask");
+
+const SALARY_REV1 = "Retrieve employees whose salary is between 40000";
+const SALARY_REV2 = "Retrieve employees whose salary is between 40070";
+const SALARY_RANGE_FULL =
+  "Retrieve employees whose salary is between 40000 and 70000";
+assert(isSttPhraseRevision(SALARY_REV1, SALARY_REV2), "detect full-phrase STT rewrite");
+assert(
+  reconcileSttFragments(SALARY_REV1, SALARY_REV2) === SALARY_REV2,
+  "rewrite replaces instead of duplicating",
+);
+assert(
+  !reconcileSttFragments(SALARY_REV1, SALARY_REV2).includes("40000 Retrieve"),
+  "no duplicated question opener",
+);
+assert(isIncompleteBetweenRange(SALARY_REV1), "between X without and Y is incomplete");
+assert(!isIncompleteBetweenRange(SALARY_RANGE_FULL), "full between range is complete");
+assert(
+  reconcileSttFragments(SALARY_REV2, "and 70000").includes("70000"),
+  "upper bound appends to range",
+);
+
+const SALARY_GARBLED =
+  "Retrieve employees whose salary is between 40,000 and 70,000 Retrieve employees whose salary is between 40070 thousand. Write query in or Write query in Oracle.";
+const SALARY_CLEAN = cleanSttDraft(SALARY_GARBLED);
+assert((SALARY_CLEAN.match(/Retrieve employees/gi) || []).length === 1, "one salary sentence");
+assert(SALARY_CLEAN.includes("70,000") || SALARY_CLEAN.includes("70000"), "keeps upper salary bound");
+assert(!SALARY_CLEAN.includes("40070"), "drops thousand mishear");
+assert(/write query in oracle/i.test(SALARY_CLEAN), "keeps oracle clause");
+assert(!/\bin or\b/i.test(SALARY_CLEAN), "drops cut-off 'in or'");
+assert(
+  (SALARY_CLEAN.match(/Write query/gi) || []).length === 1,
+  "one write-query clause",
+);
+assert(
+  cleanSttDraft(
+    "Retrieve employees whose salary Retrieve employees whose salary is between 40,000 and 70,000.",
+  ) === "Retrieve employees whose salary is between 40,000 and 70,000.",
+  "repeated opening words collapse to one question",
+);
+assert(
+  !cleanSttDraft("What is Python What is Python?").match(/what is python what is python/i),
+  "short question is not pasted twice",
+);
+const TWO_DIFFERENCES =
+  "What is the difference between lists and tuples? What is the difference between an abstract class and an interface?";
+assert(
+  cleanSttDraft(TWO_DIFFERENCES) === TWO_DIFFERENCES,
+  "two different difference questions stay intact",
+);
+
+// Replay updates from the live socket and the silence take, not just the final string.
+const setup = "You have an orders table";
+const ask = "Find customers who placed more than 5 orders in the last month";
+const punctuated = `${setup}. ${ask}.`;
+const oneLine = `${setup} ${ask.toLowerCase()}.`;
+const words = (s: string) => s.toLowerCase().replace(/[.,?!]/g, "").trim();
+for (const events of [
+  [setup, punctuated, oneLine, oneLine],
+  [oneLine, punctuated, ask],
+  [setup, ask, oneLine, punctuated],
+]) {
+  const result = events.reduce(reconcileSttFragments, "");
+  assert(words(result) === words(oneLine), `one setup and one ask after replay: ${result}`);
+}
+const revised = reconcileSttFragments(punctuated.replace("5", "five"), oneLine);
+assert(words(revised).replace("five", "5") === words(oneLine), "word revision across a moved sentence break");
+const nextClause = "Include customers from every region.";
+const longOverlap = `${ask}. ${nextClause}`;
+assert(
+  words(reconcileSttFragments(oneLine, longOverlap)) === words(`${oneLine} ${nextClause}`),
+  "a long overlapping window only adds genuinely new words",
+);
+assert(
+  words(stitchTailPreview(oneLine, longOverlap) ?? "") === words(`${oneLine} ${nextClause}`),
+  "end-only previews use the same overlap even with punctuation",
+);
+const projectSpoken = "The release was late. Explain how you changed the rollout plan.";
+assert(
+  words(reconcileSttFragments(projectSpoken, projectSpoken.replace("late.", "late"))) === words(projectSpoken),
+  "non-SQL punctuation revision does not repeat the follow-up",
+);
+assert(
+  reconcileSttFragments("Include values above 1.5", "Include values above 15 only").includes("15 only"),
+  "decimal points are not sentence breaks or formatting-only changes",
+);
 
 const PYTHON_TYPES_CUT =
   "What are the key differences between a list, tuple, set?";

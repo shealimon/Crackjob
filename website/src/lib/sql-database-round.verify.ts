@@ -37,6 +37,10 @@ const CASES: Array<[string, string]> = [
   ["Find the top three highest salaries in each department.", "sql_database"],
   ["Retrieve employees who joined in the last 30 days.", "sql_database"],
   ["Find customers who have placed more than five orders.", "sql_database"],
+  [
+    "You have an orders table. Find customers who placed more than 5 orders in the last month.",
+    "sql_database",
+  ],
   ["Find consecutive records or dates based on a given condition.", "sql_database"],
   ["Calculate running totals and cumulative sums.", "sql_database"],
   ["Explain ROW_NUMBER(), RANK() and DENSE_RANK().", "sql_database"],
@@ -138,6 +142,20 @@ for (const [dialect, fenceTag] of [
   assert(assembled.includes(`Selected database: ${dialect}`), `${dialect} injected dynamically`);
   assert(assembled.includes(`\`\`\`${fenceTag}`), `${dialect} fence tag ${fenceTag}`);
 }
+
+const ordersTable =
+  "You have an orders table. Find customers who placed more than 5 orders in the last month.";
+assert(looksLikeSqlDatabaseQuestion(ordersTable), "table preamble + find customers is SQL");
+assert(sqlTurnNeedsQueryFence(ordersTable), "orders table ask needs query fence");
+const ordersPg = assembleSolveUserText({
+  mode: "auto",
+  source: "voice",
+  questionText: ordersTable,
+  databaseLanguage: "PostgreSQL",
+});
+assert(/Selected database: PostgreSQL/.test(ordersPg), "orders table uses Settings PostgreSQL");
+assert(ordersPg.includes("```postgresql"), "orders table mandates postgresql fence");
+assert(!/DATE_SUB|INTERVAL 1 MONTH/i.test(ordersPg), "orders prompt does not prescribe MySQL DATE_SUB");
 
 const strategy = buildInterviewRoundStrategySection(salary);
 assert(/SQL & DATABASE/.test(strategy), "focused sql strategy");

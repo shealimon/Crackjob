@@ -25,9 +25,8 @@ type Props = {
 };
 
 const SHORTCUTS: { action: string; keys: string[]; icon: HotkeyIcon }[] = [
-  { action: "Start", keys: ["Start"], icon: "start" },
   { action: "Screenshot", keys: ["Ctrl", "H"], icon: "screenshot" },
-  { action: "Solve", keys: ["Ctrl", "Enter"], icon: "solve" },
+  { action: "Answer", keys: ["Ctrl", "Enter"], icon: "solve" },
   { action: "Show / Hide", keys: ["Ctrl", "B"], icon: "toggle" },
   { action: "Clear output", keys: ["Ctrl", "G"], icon: "reset" },
   { action: "History", keys: ["Ctrl", "Y"], icon: "history" },

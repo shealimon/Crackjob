@@ -1,0 +1,47 @@
+name: Signed Windows release
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    environment: windows-release
+    runs-on: [self-hosted, Windows, X64, windows-signing]
+    concurrency: windows-production-signing
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: powershell
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Check signature verification and fail-closed behavior
+        run: ..\scripts\test-windows-signing.ps1
+      - name: Build, sign and verify the MSI and its actual payload
+        env:
+          WINDOWS_CODE_SIGNING_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CODE_SIGNING_CERT_THUMBPRINT }}
+          WINDOWS_CODE_SIGNING_PUBLISHER: ${{ vars.WINDOWS_CODE_SIGNING_PUBLISHER }}
+          WINDOWS_CODE_SIGNING_STORE: ${{ vars.WINDOWS_CODE_SIGNING_STORE }}
+          WINDOWS_TIMESTAMP_SERVER: ${{ vars.WINDOWS_TIMESTAMP_SERVER }}
+        run: npm run tauri:build -- --no-bump --ci -- --locked
+      - name: Select this version only
+        id: artifact
+        run: |
+          $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-windows-x64-${{ steps.artifact.outputs.version }}
+          path: |
+            website/public/downloads/CrackJobSetup-x64-${{ steps.artifact.outputs.version }}.msi
+            desktop/src-tauri/target/release/bundle/signed/${{ steps.artifact.outputs.version }}/ServiceHost.exe
+          if-no-files-found: error

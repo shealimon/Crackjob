@@ -19,6 +19,9 @@
  */
 
 import https from "node:https";
+import { INTERVIEW_REPAIR_TERMS, polishTranscript, repairInterviewHomophones } from "./stt-polish";
+
+export { polishTranscript, repairInterviewHomophones };
 
 const DEEPGRAM_HOST = process.env.DEEPGRAM_API_HOST?.trim() || "api.deepgram.com";
 const DEFAULT_MODEL = "nova-3";
@@ -76,69 +79,59 @@ function prepareWavBytes(bytes: Buffer, options?: TranscribeWavOptions): Buffer 
 }
 
 /**
- * Words the interviewer actually says. Deepgram is biased toward these, and
- * the repair below maps a sound-alike span onto the same list. Add the real
- * term here — not each wrong spelling.
- * Nova-3 accepts up to 100 keyterms.
+ * Words Deepgram is biased toward. Homophone repair uses INTERVIEW_REPAIR_TERMS
+ * (a subset). Nova-3 accepts up to 100 keyterms — keep this list ≤ 100.
  */
-const INTERVIEW_TERMS = [
-  "async",
-  "await",
-  "async await",
-  "API",
-  "JSON",
-  "kwargs",
-  "args",
-  "mutex",
-  "semaphore",
-  "LRU",
-  "BFS",
-  "DFS",
-  "hashmap",
-  "hash map",
-  "PostgreSQL",
-  "postgres",
-  "Redis",
-  "Kubernetes",
-  "binary search",
-  "dynamic programming",
-  "polymorphism",
-  "encapsulation",
-  "abstraction",
-  "inheritance",
-  "microservice",
-  "microservices",
-  "NoSQL",
-  "GraphQL",
-  "OAuth",
-  "JWT",
-  "webhook",
-  "deadlock",
-  "goroutine",
-  "closure",
-  "protobuf",
-  "gRPC",
-  "nginx",
-  "elasticsearch",
-  "cassandra",
-  "mongodb",
-  "kafka",
-  "docker",
-  "terraform",
-  "recursion",
-  "memoization",
-  "idempotent",
-  "serialization",
-  "middleware",
-  "debounce",
-  "throttle",
-  "websocket",
-  "linked list",
-  "binary tree",
-  "Big O",
+const EXTRA_KEYTERMS = [
+  "Django",
+  "FastAPI",
+  "Flask",
+  "React",
+  "Angular",
+  "TypeScript",
+  "JavaScript",
+  "Node.js",
+  "C#",
+  "C++",
+  ".NET",
+  "ASP.NET",
+  "ASP.NET Core",
+  "race condition",
+  "multithreading",
+  "multiprocessing",
+  "dependency injection",
+  "deserialization",
+  "idempotency",
+  "load balancing",
+  "circuit breaker",
+  "rate limiting",
+  "horizontal scaling",
+  "vertical scaling",
+  "Jenkins",
+  "GitHub Actions",
 ] as const;
 
-const INTERVIEW_KEYTERMS = INTERVIEW_TERMS;
+/** Database engine names biased in Deepgram STT without adding homophone rewrites. */
+const DATABASE_KEYTERMS = [
+  "MySQL",
+  "SQL Server",
+  "MSSQL",
+  "Oracle",
+  "SQLite",
+  "MariaDB",
+  "Snowflake",
+  "BigQuery",
+  "Redshift",
+  "T-SQL",
+  "PL/SQL",
+  "PL/pgSQL",
+] as const;
+
+const INTERVIEW_KEYTERMS = [
+  ...INTERVIEW_REPAIR_TERMS,
+  ...EXTRA_KEYTERMS,
+  ...DATABASE_KEYTERMS,
+] as const;
 
 const LANGUAGE_CODES: Record<string, string> = {
   english: "en",
@@ -178,167 +171,8 @@ function meetingLanguageToWhisperCode(language?: string): string | undefined {
   return undefined;
 }
 
-const TERM_STOPWORDS = new Set([
-  "a",
-  "an",
-  "the",
-  "and",
-  "or",
-  "of",
-  "to",
-  "in",
-  "on",
-  "is",
-  "it",
-  "no",
-  "not",
-  "for",
-  "you",
-  "we",
-  "be",
-]);
-
-/** How the word sounds after the usual speech-to-text letter swaps. */
-function spokenKey(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(/[^a-z]/g, "")
-    .replace(/ph/g, "f")
-    .replace(/ck/g, "k")
-    .replace(/x/g, "ks")
-    .replace(/y/g, "i")
-    .replace(/c/g, "k")
-    .replace(/z/g, "s")
-    .replace(/(.)\1+/g, "$1");
-}
-
-/**
- * Consonant skeleton. The last stop (k/t/d/…) is one class, so
- * "a wake" and "await" land on the same key without listing that pair.
- */
-function coarseKey(raw: string): string {
-  const fine = spokenKey(raw);
-  const consonants = fine.replace(/[aeiou]/g, "");
-  if (consonants.length < 2) return fine;
-  const last = consonants.charAt(consonants.length - 1);
-  const softened = /[ktdgpb]/.test(last) ? `${consonants.slice(0, -1)}x` : consonants;
-  return softened.replace(/(.)\1+/g, "$1");
-}
-
-const termByKey = new Map<string, string>();
-const termByCoarse = new Map<string, string>();
-for (const term of INTERVIEW_TERMS) {
-  if (term.includes(" ")) continue;
-  const key = spokenKey(term);
-  if (key.length < 4) continue;
-  if (!termByKey.has(key)) termByKey.set(key, term);
-  const coarse = coarseKey(term);
-  const prior = termByCoarse.get(coarse);
-  if (!prior) termByCoarse.set(coarse, term);
-  else if (prior !== term) termByCoarse.set(coarse, "");
-}
-
-function phraseTerm(words: string[]): string | null {
-  const joined = words.join(" ").toLowerCase();
-  for (const term of INTERVIEW_TERMS) {
-    if (term.includes(" ") && term.toLowerCase() === joined) return term;
-  }
-  return null;
-}
-
-/**
- * Article + word ("a sink", "a wake") may be one letter off a term.
- * A bare English word may not — "sink" itself must stay "sink".
- * Reject a match whose only difference is a glued leading "a" ("a stack" ≠ a term).
- */
-function matchGluedArticle(article: string, word: string): string | null {
-  const surface = article + word;
-  const fine = spokenKey(surface);
-  const coarse = coarseKey(surface);
-  if (fine.length < 4 || coarse.length < 2) return null;
-  const exact = termByKey.get(fine);
-  if (exact) return exact;
-  const term = termByCoarse.get(coarse);
-  if (!term) return null;
-  const termFine = spokenKey(term);
-  if (Math.abs(termFine.length - fine.length) > 1) return null;
-  if (fine === `a${termFine}` || termFine === `a${fine}`) return null;
-  return term;
-}
-
-function matchExactToken(word: string): string | null {
-  if (TERM_STOPWORDS.has(word.toLowerCase())) return null;
-  return termByKey.get(spokenKey(word)) ?? null;
-}
-
-/**
- * Rewrite speech-to-text spans that sound like an interview term.
- * "a sink and a wake" → "async and await" because each half sounds like a term,
- * not because that sentence is hard-coded.
- */
-export function repairInterviewHomophones(text: string): string {
-  const parts = text.match(/[A-Za-z0-9']+|[^A-Za-z0-9']+/g);
-  if (!parts) return text;
-  const isWord = (part: string) => /[A-Za-z0-9]/.test(part);
-  const out: string[] = [];
-  for (let i = 0; i < parts.length; i += 1) {
-    const part = parts[i]!;
-    if (!isWord(part)) {
-      out.push(part);
-      continue;
-    }
-    let next = i + 1;
-    while (next < parts.length && !isWord(parts[next]!)) next += 1;
-    const gap = next < parts.length ? parts.slice(i + 1, next).join("") : "";
-    const second = next < parts.length ? parts[next]! : "";
-    const tightGap = gap.trim() === "";
-
-    if (second && tightGap) {
-      const asPhrase = phraseTerm([part, second]);
-      if (asPhrase) {
-        out.push(asPhrase);
-        i = next;
-        continue;
-      }
-      const lower = part.toLowerCase();
-      if ((lower === "a" || lower === "an") && !TERM_STOPWORDS.has(second.toLowerCase())) {
-        const glued = matchGluedArticle(lower === "an" ? "an" : "a", second);
-        if (glued) {
-          out.push(glued);
-          i = next;
-          continue;
-        }
-      }
-      if (
-        part.length >= 4 &&
-        second.length >= 2 &&
-        !TERM_STOPWORDS.has(part.toLowerCase()) &&
-        !TERM_STOPWORDS.has(second.toLowerCase())
-      ) {
-        const fused = termByKey.get(spokenKey(part + second));
-        if (fused && !fused.includes(" ")) {
-          out.push(fused);
-          i = next;
-          continue;
-        }
-      }
-    }
-
-    out.push(matchExactToken(part) ?? part);
-  }
-  return out.join("");
-}
-
 function scrubTranscript(text: string) {
-  const trimmed = repairInterviewHomophones(text.trim());
-  if (
-    /\b(ignore filler words|no commentary|job interview\.?\s*transcribe|transcribe the interviewer'?s spoken question|live job interview\.?\s*coding)\b/i.test(
-      trimmed,
-    )
-  ) {
-    return "";
-  }
-  return trimmed;
+  return polishTranscript(text);
 }
 
 function deepgramApiKey() {
@@ -810,5 +644,70 @@ export async function transcribeWavBufferStreaming(
   const result = await transcribeWavBuffer(bytes, language, options);
   if (result.text) onPartial(result.text);
   return result;
+}
+
+function applyLiveListenParams(params: URLSearchParams) {
+  params.set("encoding", "linear16");
+  params.set("sample_rate", "16000");
+  params.set("channels", "1");
+  params.set("interim_results", "true");
+  // A breath inside a question is often 400–1500ms ("…without" then "using LIMIT").
+  // Finalizing there froze the question line and the rest of the audio never joined.
+  // Interim words still stream; this only waits longer before speech_final.
+  params.set("endpointing", "3000");
+  params.set("vad_events", "true");
+  params.set("punctuate", "true");
+  // smart_format waits to rewrite numbers and dates; interims should not.
+  params.set("smart_format", "false");
+}
+
+/** Browser WebSocket URL for live captions. Token is passed separately as a subprotocol. */
+export function buildDeepgramLiveUrl(language?: string): string {
+  const build = (keyterms: boolean) => {
+    const params = listenParams(language, keyterms);
+    applyLiveListenParams(params);
+    return `wss://${DEEPGRAM_HOST}/v1/listen?${params.toString()}`;
+  };
+  const url = build(true);
+  if (url.length <= 7000) return url;
+  return build(false);
+}
+
+/**
+ * Short-lived token so the desktop can stream audio straight to Deepgram.
+ * The API key stays on the server. `expires_in` is seconds.
+ */
+export async function issueDeepgramGrant(
+  ttlSeconds = 600,
+): Promise<{ accessToken: string; expiresIn: number }> {
+  const key = deepgramApiKey();
+  const ttl = Math.min(3600, Math.max(30, Math.round(ttlSeconds)));
+  const res = await fetch(`https://${DEEPGRAM_HOST}/v1/auth/grant`, {
+    method: "POST",
+    headers: {
+      Authorization: `Token ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ ttl_seconds: ttl }),
+    cache: "no-store",
+  });
+  const raw = await res.text();
+  if (!res.ok) {
+    const message = errorMessageFromBody(raw, res.status);
+    const publicMessage =
+      res.status === 401 || res.status === 403 ? "Deepgram rejected the API key" : message;
+    throw new TranscribeError(publicMessage, clientStatusForUpstream(res.status));
+  }
+  let body: { access_token?: string; token?: string; expires_in?: number };
+  try {
+    body = JSON.parse(raw) as { access_token?: string; token?: string; expires_in?: number };
+  } catch {
+    throw new TranscribeError("Speech-to-text did not return a live token", 502);
+  }
+  const accessToken = body.access_token || body.token;
+  if (!accessToken) {
+    throw new TranscribeError("Speech-to-text did not return a live token", 502);
+  }
+  return { accessToken, expiresIn: body.expires_in ?? ttl };
 }
 

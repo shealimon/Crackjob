@@ -23,6 +23,10 @@ pub struct Prefs {
     /// The desktop boot path also clears a previously saved on-state.
     #[serde(default)]
     pub multiple_screenshot_mode: bool,
+    /// Optional Auto Answer for the audio workflow. Missing/older prefs stay
+    /// off, so existing users keep the manual Ctrl+Enter flow until they opt in.
+    #[serde(default)]
+    pub auto_answer: bool,
     pub overlay_opacity: f32,
     pub click_through: bool,
     #[serde(default)]
@@ -78,6 +82,7 @@ impl Default for Prefs {
             company_type: default_company_type(),
             meeting_audio_language: "English US".into(),
             multiple_screenshot_mode: false,
+            auto_answer: false,
             overlay_opacity: 0.75,
             click_through: true,
             resume_text: String::new(),

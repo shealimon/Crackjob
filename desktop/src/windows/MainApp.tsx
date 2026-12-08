@@ -30,6 +30,21 @@ function SparkleIcon() {
   );
 }
 
+function MoveIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M12 2.5v19M2.5 12h19" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <path
+        d="M12 2.5 8.6 6M12 2.5l3.4 3.5M12 21.5 8.6 18M12 21.5l3.4-3.5M2.5 12 6 8.6M2.5 12 6 15.4M21.5 12 18 8.6M21.5 12 18 15.4"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function GearIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -426,6 +441,18 @@ export function MainApp() {
             <span className="ic-pro-badge">PRO</span>
           </button>
         ) : null}
+
+        <button
+          type="button"
+          className="ic-icon-btn ic-move-btn"
+          aria-label="Move"
+          onMouseDown={(event) => {
+            if (event.button !== 0) return;
+            void getCurrentWindow().startDragging();
+          }}
+        >
+          <MoveIcon />
+        </button>
 
         <button
           ref={gearRef}

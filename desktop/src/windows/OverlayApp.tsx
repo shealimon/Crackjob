@@ -307,8 +307,44 @@ function codeLanguageLabel(language: string) {
     go: "Golang",
     golang: "Golang",
     rust: "Rust",
+    oracle: "Oracle",
+    plsql: "Oracle",
+    "pl/sql": "Oracle",
+    mysql: "MySQL",
+    postgresql: "PostgreSQL",
+    postgres: "PostgreSQL",
+    sql: "SQL",
+    tsql: "SQL Server",
   };
   return labels[key] || language;
+}
+
+/** Code-pane title. Generic `sql` fence → question-named DB, else Settings database language. */
+function codePaneHeading(
+  language: string,
+  question?: string,
+  settingsDatabaseLanguage?: string,
+): string {
+  const key = language.trim().toLowerCase();
+  if (key && key !== "sql") return codeLanguageLabel(language);
+  const q = question?.trim() ?? "";
+  const named: Array<[RegExp, string]> = [
+    [/\boracle\b/i, "Oracle"],
+    [/\bmysql\b|\bmy\s+sql\b/i, "MySQL"],
+    [/\bpostgres(?:ql)?\b|\bpgsql\b/i, "PostgreSQL"],
+    [/\bsql\s*server\b|\bt-?sql\b|\bmssql\b/i, "SQL Server"],
+    [/\bsqlite\b/i, "SQLite"],
+  ];
+  if (q) {
+    const hits = named.filter(([re]) => re.test(q));
+    if (hits.length === 1) return hits[0][1];
+  }
+  const settingsDb = settingsDatabaseLanguage?.trim();
+  if (settingsDb) {
+    const fromSettings = codeLanguageLabel(settingsDb);
+    if (fromSettings !== "SQL") return fromSettings;
+  }
+  return codeLanguageLabel(language || "sql");
 }
 
 type SolutionSegment =
@@ -354,15 +390,19 @@ function parseSolutionSegments(solution: string): SolutionSegment[] {
 function CodePane({
   code,
   language,
+  question,
+  settingsDatabaseLanguage,
 }: {
   code: string;
   language: string;
+  question?: string;
+  settingsDatabaseLanguage?: string;
 }) {
   const canCopy = code.trim().length > 0;
   return (
     <aside className="ic-code-pane">
       <div className="ic-code-head">
-        <span>{codeLanguageLabel(language)}</span>
+        <span>{codePaneHeading(language, question, settingsDatabaseLanguage)}</span>
         {canCopy ? <CopyClipButton text={code} kind="code" /> : null}
       </div>
       <pre className="ic-code-body">
@@ -374,10 +414,14 @@ function CodePane({
 
 function SolutionBody({
   text,
+  question,
+  settingsDatabaseLanguage,
   streaming = false,
   answerLoading = false,
 }: {
   text: string;
+  question?: string;
+  settingsDatabaseLanguage?: string;
   streaming?: boolean;
   answerLoading?: boolean;
 }) {
@@ -394,7 +438,13 @@ function SolutionBody({
         <div className="ic-qa-answer">
         {segments.map((segment, index) =>
           segment.kind === "code" ? (
-            <CodePane key={`code-${index}`} code={segment.code} language={segment.language} />
+            <CodePane
+              key={`code-${index}`}
+              code={segment.code}
+              language={segment.language}
+              question={question}
+              settingsDatabaseLanguage={settingsDatabaseLanguage}
+            />
           ) : (
             <AnswerProse
               key={`prose-${index}`}
@@ -456,7 +506,7 @@ export function OverlayApp() {
   const [chatText, setChatText] = useState("");
   const [chatDocument, setChatDocument] = useState<ChatDocument | null>(null);
   const [docUploading, setDocUploading] = useState(false);
-  const [, setPrefs] = useState<Prefs | null>(null);
+  const [prefs, setPrefs] = useState<Prefs | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -868,6 +918,9 @@ export function OverlayApp() {
   const onToggleMultipleScreenshotMode = useCallback((enabled: boolean) => {
     void emit("set-multiple-screenshot-mode", { enabled }).catch(() => undefined);
   }, []);
+  const onToggleAutoAnswer = useCallback((enabled: boolean) => {
+    void emit("set-auto-answer", { enabled }).catch(() => undefined);
+  }, []);
   const onToggle = useCallback(() => {
     void toggleOverlay().catch(() => undefined);
   }, []);
@@ -887,6 +940,8 @@ export function OverlayApp() {
   });
 
   const multiModeOn = Boolean(payload?.multipleScreenshotMode);
+  // Session state wins; saved prefs cover the moment before the first overlay update.
+  const autoAnswerOn = Boolean(payload?.autoAnswer ?? prefs?.autoAnswer);
 
   return (
     <div
@@ -909,6 +964,19 @@ export function OverlayApp() {
 
           <div className="ic-response-head-actions">
             <label
+              className={`ic-interactive-toggle${autoAnswerOn ? " is-on" : ""}`}
+              title="Auto Answer — answer the interviewer's spoken question when they finish asking. Ctrl+Enter still works."
+            >
+              <span className="ic-interactive-toggle-label">Auto Answer</span>
+              <input
+                type="checkbox"
+                className="ic-toggle"
+                checked={autoAnswerOn}
+                onChange={(event) => onToggleAutoAnswer(event.target.checked)}
+                aria-label="Auto Answer"
+              />
+            </label>
+            <label
               className={`ic-interactive-toggle${multiModeOn ? " is-on" : ""}`}
               title="Multi Screenshot — capture several parts of one question"
             >
@@ -923,20 +991,6 @@ export function OverlayApp() {
                 aria-label="Multi Screenshot"
               />
             </label>
-            <HotkeyHint
-              label="History"
-              keys={["Ctrl", "Y"]}
-              icon="history"
-              active={tab === "history"}
-              onClick={() => {
-                if (tab === "history") {
-                  setTab("response");
-                } else {
-                  setTab("history");
-                  void refreshHistory();
-                }
-              }}
-            />
           </div>
         </header>
 
@@ -951,7 +1005,13 @@ export function OverlayApp() {
                   <article key={item.key} className="ic-answer">
                     <p className="ic-history-meta">{formatHistoryTime(item.time)}</p>
                     <OverlayQuestion text={item.question} source={item.source ?? "voice"} />
-                    {item.answer ? <SolutionBody text={item.answer} /> : null}
+                    {item.answer ? (
+                      <SolutionBody
+                        text={item.answer}
+                        question={item.question}
+                        settingsDatabaseLanguage={prefs?.databaseLanguage}
+                      />
+                    ) : null}
                   </article>
                 ))}
               </div>
@@ -982,6 +1042,8 @@ export function OverlayApp() {
                         {!entry.questionStreaming || entry.result.solution ? (
                           <SolutionBody
                             text={entry.result.solution}
+                            question={displayQuestion(entry)}
+                            settingsDatabaseLanguage={prefs?.databaseLanguage}
                             streaming={entry.streaming}
                             answerLoading={entry.id === topAnswerId && answerLoading}
                           />
@@ -1087,6 +1149,20 @@ export function OverlayApp() {
           <footer className="ic-response-foot">
             <HotkeyHint label="Scroll Up" keys={["Ctrl", "Shift", "↑"]} icon="scroll" />
             <HotkeyHint label="Scroll Down" keys={["Ctrl", "Shift", "↓"]} icon="scrollDown" />
+            <HotkeyHint
+              label="History"
+              keys={["Ctrl", "Y"]}
+              icon="history"
+              active={tab === "history"}
+              onClick={() => {
+                if (tab === "history") {
+                  setTab("response");
+                } else {
+                  setTab("history");
+                  void refreshHistory();
+                }
+              }}
+            />
             <HotkeyHint label="Clear output" keys={["Ctrl", "G"]} icon="reset" />
           </footer>
         </div>

@@ -123,6 +123,7 @@ export type SolvePromptSelectionInput = {
 export function buildInteractiveHandsOnPrompt(options?: {
   codeLanguage?: string;
   outputLanguage?: string;
+  databaseLanguage?: string;
   liveExperienceYears?: number;
   hasResume?: boolean;
   questionText?: string;
@@ -131,6 +132,9 @@ export function buildInteractiveHandsOnPrompt(options?: {
   const compact = buildVoiceFastStreamPrompt({
     outputLanguage: options?.outputLanguage,
     codeLanguage: options?.codeLanguage,
+    databaseLanguage: options?.databaseLanguage,
+    questionText: options?.questionText,
+    conversationContext: options?.conversationContext,
     liveExperienceYears: options?.liveExperienceYears,
     hasResume: options?.hasResume,
     hasScreenImage: true,
@@ -183,6 +187,7 @@ export function buildVoiceFastStreamPrompt(options?: {
     databaseLanguage: options?.databaseLanguage,
     questionText: options?.questionText,
     conversationContext: options?.conversationContext,
+    hasScreenImage: Boolean(options?.hasScreenImage),
   });
   const resumeNote = options?.hasResume
     ? " Resume/profile is in the user message for plausibility. On \"how have you used X in your work\", answer from that real work. On behavioral, score how the candidate acted (communication, decisions, ownership) — not a project pitch; do not repeat employer or product names every answer; do not say a story is missing; do not invent metrics."
@@ -211,6 +216,9 @@ export function selectSolveSystemPrompt(input: SolvePromptSelectionInput): strin
     return buildInteractiveHandsOnPrompt({
       codeLanguage: input.codeLanguage,
       outputLanguage: input.outputLanguage,
+      databaseLanguage: input.databaseLanguage,
+      questionText: input.questionText,
+      conversationContext: input.conversationContext,
       liveExperienceYears: input.liveExperienceYears,
       hasResume,
     });
@@ -288,6 +296,7 @@ function buildSmartStreamPrompt(options?: {
     databaseLanguage: options?.databaseLanguage,
     questionText: options?.questionText,
     conversationContext: options?.conversationContext,
+    hasScreenImage: Boolean(options?.visionTurn),
   });
   const resumeNote = options?.hasResume
     ? `\nA resume / profile context is provided in the user message when the question is personal, HR/screening, resume-deep-dive, or behavioral. Use it for role, project, and stack — never invent employers, projects, metrics, notice period, or salary. A behavioral anecdote is not written on the resume; still tell that story in first person, set in the real role.

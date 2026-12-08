@@ -1,42 +1,31 @@
 import { useEffect, useRef } from "react";
 import { transcribeAudio } from "../lib/api";
+import { startLiveCaption } from "../lib/liveCaption";
 import {
-  isFollowUpQuestion,
-  isBareInterviewerAck,
-  isConstraintAnswerTail,
-  isInterviewerProceedReply,
-  looksLikeInterviewerConstraintSpeech,
-  isNoiseTranscription,
-  isQuestionExtension,
-  isSameSpokenQuestion,
   isCompleteSpokenQuestion,
   isIncompleteCodingPrompt,
-  isSplitQuestionTail,
+  isIncompleteNumericComparator,
+  isDanglingComparatorPhrase,
+  isIncompleteBetweenRange,
   isTruncatedQuestion,
-  isUtteranceContinuation,
   isWhisperHallucination,
-  mergeUtterance,
   normalizeUtterance,
-  stitchTailPreview,
 } from "../lib/interviewSpeech";
 import { discardAudioChunk, forceTakeAudioChunk, peekAudioChunk, peekProgressAudioChunk, takeAudioChunk } from "../lib/tauri";
 import type { Prefs } from "../lib/types";
+import { ingestSpeechDraft, type DraftRefs, type DraftSink, type RepeatGate } from "../lib/utteranceDraft";
 
 const POLL_MS = 25;
 const MIN_SPEECH_MS = 280;
-/** Start STT while interviewer is still talking (no silence wait). */
-const EARLY_PEEK_MIN_MS = 300;
-/** Re-run peek STT when buffered speech grows by this much. Each peek is a
- * full re-transcribe, and only one peek is ever in flight (the tick skips while
- * one is pending), so a smaller step just means fresher text. It used to be
- * 1000ms because overlapping calls shared one Deepgram socket and slowed each
- * other down; the server now keeps a pool of warm sockets. */
-const PEEK_REFRESH_GROWTH_MS = 700;
-/**
- * STT of a long clip often takes 2–10s while the next fragment is already buffered.
- * Measuring from speech-take time (not STT return) + a wide window keeps merges alive.
- */
-const CONTINUE_WINDOW_MS = 14_000;
+/** Start a batch preview once this much speech is buffered. Live captions
+ * usually paint first; this is the fallback when the live socket is down. */
+const EARLY_PEEK_MIN_MS = 180;
+/** Re-run peek STT when the utterance grows by this much. */
+const PEEK_REFRESH_GROWTH_MS = 450;
+/** Don't sit on one batch call longer than this — start a fresher short clip. */
+const STALE_PEEK_MS = 1_000;
+/** Included in the live-socket effect deps so a protocol fix restarts an open session. */
+const LIVE_SOCKET_EPOCH = 3;
 /** Reuse peek STT when take is only a bit longer (silence padding). */
 const SPECULATIVE_DURATION_SLACK_MS = 1600;
 /**
@@ -44,19 +33,6 @@ const SPECULATIVE_DURATION_SLACK_MS = 1600;
  * ending — never the transcript we answer from.
  */
 const TAIL_PREVIEW_MS = 8_500;
-
-/** Soft gate for live Q preview — show almost anything that isn't filler/hallucination. */
-function canShowAsLiveQuestion(text: string) {
-  const trimmed = text.trim();
-  if (!trimmed || trimmed.length < 2) return false;
-  if (isWhisperHallucination(trimmed)) return false;
-  // Exact one-word filler ("okay", "hmm") — skip. Partials like "What does" still show.
-  if (/^(you|thank you|thanks|hmm+|uh+|um+|bye|hi|hey|hup)[\s.!?,]*$/i.test(trimmed)) {
-    return false;
-  }
-  if (isInterviewerProceedReply(trimmed)) return true;
-  return true;
-}
 
 type Options = {
   enabled: boolean;
@@ -88,6 +64,11 @@ type Options = {
   onHearing?: (hearing: boolean) => void;
   /** Fired while STT is in-flight (peek/take/flush) so UI can show Processing… */
   onTranscribing?: (busy: boolean) => void;
+  /**
+   * A speech-to-text request failed (not an intentional abort). Report only —
+   * the polling loop carries on exactly as before.
+   */
+  onTranscribeError?: () => void;
 };
 
 type Speculative = {
@@ -100,6 +81,9 @@ type Speculative = {
   controller: AbortController;
   /** Transcript covers only the end of a longer utterance. */
   tailOnly: boolean;
+  startedAt: number;
+  /** utteranceGen when this audio was sent — leftover peeks stay on the old one. */
+  gen: number;
 };
 
 export function useAudioTranscription({
@@ -116,10 +100,24 @@ export function useAudioTranscription({
   onUtteranceReady,
   onHearing,
   onTranscribing,
+  onTranscribeError,
 }: Options) {
   const busyRef = useRef(false);
   const lastQuestionRef = useRef<string | null>(null);
   const lastQuestionTextRef = useRef<string | null>(null);
+  /**
+   * Bumped every time a question is answered. STT that started before that
+   * bump is leftover audio of the answered question and must not reopen it.
+   */
+  const utteranceGenRef = useRef(0);
+  /** True while the mic still hears the question that was just answered. */
+  const hearingNowRef = useRef(false);
+  /**
+   * Same words after an answer are a new ask only once the previous utterance
+   * has gone quiet and the interviewer has started speaking again.
+   * "open" until the first answer, so the opening question is never held back.
+   */
+  const repeatGateRef = useRef<RepeatGate>("open");
   const sentenceRef = useRef("");
   const lastChunkAtRef = useRef(0);
   const speculativeRef = useRef<Speculative | null>(null);
@@ -132,13 +130,29 @@ export function useAudioTranscription({
   const orphanTailRef = useRef("");
   /** Live draft was built from end-of-utterance previews. The next full-clip STT replaces it. */
   const draftFromTailRef = useRef(false);
+  const ingestRef = useRef<
+    ((text: string, speechAt?: number, mode?: "full" | "tail") => void) | null
+  >(null);
+  /** Live Deepgram socket is up — skip batch previews so they don't lag behind it. */
+  const liveOpenRef = useRef(false);
+  /** Last time the live socket produced words. A silence-take can skip a second STT. */
+  const liveTextAtRef = useRef(0);
 
   const onLiveQuestionRef = useRef(onLiveQuestion);
   const onUtteranceReadyRef = useRef(onUtteranceReady);
   const onHearingRef = useRef(onHearing);
   const onTranscribingRef = useRef(onTranscribing);
+  const onTranscribeErrorRef = useRef(onTranscribeError);
+  onTranscribeErrorRef.current = onTranscribeError;
   const prefsRef = useRef(prefs);
   const liveTextRefInternal = useRef(liveTextRef);
+  const noteRepeatHearing = (next: boolean) => {
+    hearingNowRef.current = next;
+    const gate = repeatGateRef.current;
+    if (gate === "wait-quiet" && !next) repeatGateRef.current = "wait-speech";
+    else if (gate === "wait-speech" && next) repeatGateRef.current = "open";
+  };
+
   onLiveQuestionRef.current = onLiveQuestion;
   onUtteranceReadyRef.current = onUtteranceReady;
   onHearingRef.current = onHearing;
@@ -174,6 +188,9 @@ export function useAudioTranscription({
     if (answeredEpoch === 0) return;
     const trimmed = answeredText?.trim();
     if (!trimmed) return;
+    utteranceGenRef.current += 1;
+    // Trailing VAD of this question must not count as the interviewer asking it again.
+    repeatGateRef.current = hearingNowRef.current ? "wait-quiet" : "wait-speech";
     lastQuestionRef.current = normalizeUtterance(trimmed);
     lastQuestionTextRef.current = trimmed;
     sentenceRef.current = "";
@@ -216,184 +233,41 @@ export function useAudioTranscription({
       onTranscribingRef.current?.(busy);
     };
 
-    const publishUtterance = (question: string) => {
-      const trimmed = question.trim();
-      if (!trimmed) return;
-      if (liveTextRefInternal.current) liveTextRefInternal.current.current = trimmed;
-      onUtteranceReadyRef.current?.(trimmed);
-      if (!canShowAsLiveQuestion(trimmed)) return;
-      if (normalizeUtterance(trimmed) === lastQuestionRef.current) return;
-      onLiveQuestionRef.current(trimmed);
+    const draftRefs: DraftRefs = {
+      sentence: sentenceRef,
+      lastChunkAt: lastChunkAtRef,
+      orphanTail: orphanTailRef,
+      draftFromTail: draftFromTailRef,
+      lastQuestion: lastQuestionRef,
+      lastQuestionText: lastQuestionTextRef,
+      utteranceGen: utteranceGenRef,
+      repeatGate: repeatGateRef,
+    };
+    const draftSink: DraftSink = {
+      onUtterance: (text) => {
+        if (liveTextRefInternal.current) liveTextRefInternal.current.current = text;
+        onUtteranceReadyRef.current?.(text);
+      },
+      onLiveQuestion: (text) => onLiveQuestionRef.current(text),
     };
 
     /**
      * Merge every usable STT fragment into the live question draft.
      * Peek + take both go through here so the Q section always shows what audio said so far.
+     * The merge rules live in lib/utteranceDraft.ts.
      */
     const ingestSpeech = (
       text: string,
       speechAt = Date.now(),
       mode: "full" | "tail" = "full",
+      // Generation captured when this audio was sent to STT. Defaults to "now"
+      // for the live socket, which has no separate request.
+      originGen = utteranceGenRef.current,
     ) => {
       if (!stillActive()) return;
-      let trimmed = text.trim();
-      if (!trimmed || isWhisperHallucination(trimmed)) return;
-
-      // End-of-utterance preview. Keep the words already heard; do not replace
-      // the question with only its last few seconds, and do not paste a
-      // non-overlapping window on the end (that duplicates the ask).
-      if (mode === "tail") {
-        const prev = sentenceRef.current;
-        const stitched = prev ? stitchTailPreview(prev, trimmed) : trimmed;
-        draftFromTailRef.current = true;
-        lastChunkAtRef.current = speechAt;
-        if (!stitched) {
-          if (prev) publishUtterance(prev);
-          return;
-        }
-        sentenceRef.current = stitched;
-        publishUtterance(stitched);
-        return;
-      }
-
-      const prevSentence = sentenceRef.current;
-
-      // Tail clip finished STT first — never paint "and regular synchronous…" alone.
-      if (isSplitQuestionTail(trimmed) && !prevSentence) {
-        orphanTailRef.current = trimmed;
-        lastChunkAtRef.current = speechAt;
-        return;
-      }
-
-      // STT/VAD split: "Yes," then "N is up to 100000…" — hold tail until head lands.
-      if (
-        isConstraintAnswerTail(trimmed) &&
-        !prevSentence &&
-        !lastQuestionTextRef.current
-      ) {
-        orphanTailRef.current = trimmed;
-        lastChunkAtRef.current = speechAt;
-        return;
-      }
-
-      if (orphanTailRef.current && !isSplitQuestionTail(trimmed)) {
-        trimmed = mergeUtterance(trimmed, orphanTailRef.current);
-        orphanTailRef.current = "";
-      }
-
-      // Clip 1 was bare "yes" — stitch constraint tail from clip 2.
-      if (prevSentence && isBareInterviewerAck(prevSentence) && (isConstraintAnswerTail(trimmed) || looksLikeInterviewerConstraintSpeech(trimmed))) {
-        trimmed = mergeUtterance(prevSentence, trimmed);
-      }
-
-      // Soft gate for first paint — allow 2+ word partials onto the Q section ASAP.
-      // Old 3-word noise filter hid early streaming STT tokens for seconds.
-      const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
-      const proceedOrFollowUp =
-        isInterviewerProceedReply(trimmed) ||
-        (Boolean(lastQuestionTextRef.current) &&
-          isFollowUpQuestion(trimmed, lastQuestionTextRef.current));
-      if (
-        !sentenceRef.current &&
-        !trimmed.includes("?") &&
-        wordCount < 2 &&
-        !proceedOrFollowUp &&
-        (isNoiseTranscription(trimmed) || trimmed.length < 8)
-      ) {
-        return;
-      }
-
-      const recent = speechAt - lastChunkAtRef.current < CONTINUE_WINDOW_MS;
-      const lastAnswered = lastQuestionTextRef.current || "";
-      const extendsLastAnswer =
-        Boolean(lastAnswered) && isQuestionExtension(lastAnswered, trimmed);
-      const followUpToLast =
-        Boolean(lastAnswered) && isFollowUpQuestion(trimmed, lastAnswered);
-      // Exact / near-exact text we already answered — ignore unless it's a longer
-      // extension or an explicit follow-up. Stops leftover PCM from reopening Q1.
-      // Use strict same-ask matching (not bag-of-words) so a new question is never dropped.
-      if (
-        lastAnswered &&
-        !extendsLastAnswer &&
-        !followUpToLast &&
-        (normalizeUtterance(trimmed) === lastQuestionRef.current ||
-          isSameSpokenQuestion(trimmed, lastAnswered))
-      ) {
-        return;
-      }
-
-      // Tail previews can be longer than the real question (two windows pasted
-      // together) or only the ending. The full-clip read replaces that draft
-      // so the answer follows the whole utterance.
-      if (draftFromTailRef.current) {
-        draftFromTailRef.current = false;
-        sentenceRef.current = trimmed;
-        lastChunkAtRef.current = speechAt;
-        publishUtterance(trimmed);
-        return;
-      }
-
-      // Same as current draft — refresh + notify (early Ctrl+Enter may be waiting).
-      if (prevSentence && normalizeUtterance(trimmed) === normalizeUtterance(prevSentence)) {
-        lastChunkAtRef.current = speechAt;
-        publishUtterance(prevSentence);
-        return;
-      }
-
-      // Prefer the longer form when a later STT extends the same ask
-      // ("What are args?" → "What are args and kwargs?").
-      if (
-        prevSentence &&
-        recent &&
-        isQuestionExtension(prevSentence, trimmed)
-      ) {
-        sentenceRef.current = trimmed;
-        lastChunkAtRef.current = speechAt;
-        publishUtterance(sentenceRef.current);
-        return;
-      }
-
-      const shouldMerge =
-        Boolean(prevSentence) &&
-        recent &&
-        (isUtteranceContinuation(prevSentence, trimmed) ||
-          isQuestionExtension(prevSentence, trimmed) ||
-          // Prefer growing the same ask over replacing with a shorter peek fragment.
-          normalizeUtterance(trimmed).startsWith(
-            normalizeUtterance(prevSentence).replace(/[?.!,;:]+$/g, "").slice(0, 24),
-          ));
-
-      // Don't shrink the live draft with a shorter peek of the same question.
-      if (
-        prevSentence &&
-        recent &&
-        trimmed.length + 8 < prevSentence.length &&
-        normalizeUtterance(prevSentence).includes(normalizeUtterance(trimmed).slice(0, 20))
-      ) {
-        publishUtterance(prevSentence);
-        return;
-      }
-
-      // After an answered question, a clearly new ask must replace — not merge into Q1.
-      const startsFreshAfterAnswer =
-        Boolean(lastAnswered) &&
-        !prevSentence &&
-        !extendsLastAnswer &&
-        !followUpToLast &&
-        !isSplitQuestionTail(trimmed);
-
-      sentenceRef.current =
-        shouldMerge && !startsFreshAfterAnswer
-          ? mergeUtterance(prevSentence, trimmed)
-          : trimmed;
-      if (orphanTailRef.current && isUtteranceContinuation(sentenceRef.current, orphanTailRef.current)) {
-        sentenceRef.current = mergeUtterance(sentenceRef.current, orphanTailRef.current);
-        orphanTailRef.current = "";
-      }
-      lastChunkAtRef.current = speechAt;
-
-      publishUtterance(sentenceRef.current);
+      ingestSpeechDraft(draftRefs, draftSink, text, speechAt, mode, originGen);
     };
+    ingestRef.current = ingestSpeech;
 
     let hearing = false;
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -403,6 +277,7 @@ export function useAudioTranscription({
           clearTimeout(idleTimer);
           idleTimer = null;
         }
+        noteRepeatHearing(true);
         if (hearing) return;
         hearing = true;
         onHearingRef.current?.(true);
@@ -412,6 +287,7 @@ export function useAudioTranscription({
       idleTimer = setTimeout(() => {
         idleTimer = null;
         hearing = false;
+        noteRepeatHearing(false);
         onHearingRef.current?.(false);
       }, 80);
     };
@@ -442,7 +318,7 @@ export function useAudioTranscription({
       return text.trim();
     };
 
-    const acceptPeekText = (id: number, text: string, tailOnly: boolean) => {
+    const acceptPeekText = (id: number, text: string, tailOnly: boolean, originGen: number) => {
       const spec = speculativeRef.current;
       if (spec?.id === id) {
         spec.done = true;
@@ -453,13 +329,14 @@ export function useAudioTranscription({
       // A newer peek owns the slot. Still keep a from-the-start read — it has
       // the beginning of the question. Drop a superseded ending-only read.
       if (spec?.id !== id && tailOnly) return;
-      ingestSpeech(text, Date.now(), tailOnly ? "tail" : "full");
+      ingestSpeech(text, Date.now(), tailOnly ? "tail" : "full", originGen);
     };
 
     const startSpeculative = (audioBase64: string, durationMs: number, tailOnly: boolean) => {
       // Ending-only previews are redundant once a longer one starts. A peek that
       // still includes the start of the question is left to finish.
       if (speculativeRef.current?.tailOnly) speculativeRef.current.controller.abort();
+      const originGen = utteranceGenRef.current;
       const id = ++specIdRef.current;
       const controller = new AbortController();
       const slot: Speculative = {
@@ -470,6 +347,8 @@ export function useAudioTranscription({
         promise: Promise.resolve(""),
         controller,
         tailOnly,
+        startedAt: Date.now(),
+        gen: originGen,
       };
       reportTranscribing(true);
       slot.promise = transcribeText(
@@ -480,7 +359,7 @@ export function useAudioTranscription({
         spec.text = partial;
         if (!partial || isWhisperHallucination(partial)) return;
         // Stream partials to the Q section ASAP (don't wait for final STT).
-        ingestSpeech(partial, Date.now(), tailOnly ? "tail" : "full");
+        ingestSpeech(partial, Date.now(), tailOnly ? "tail" : "full", originGen);
       },
         // Server trims previewTail clips to the last few seconds. Only do that
         // for a real ending-preview. A silence peek is the whole question.
@@ -488,12 +367,13 @@ export function useAudioTranscription({
         controller.signal,
       )
         .then((text) => {
-          acceptPeekText(id, text, tailOnly);
+          acceptPeekText(id, text, tailOnly, originGen);
           return text;
         })
         .catch((err) => {
           if (controller.signal.aborted) return "";
           if (import.meta.env.DEV) console.warn("[audio] peek transcribe failed:", err);
+          onTranscribeErrorRef.current?.();
           if (speculativeRef.current?.id === id) speculativeRef.current = null;
           return "";
         })
@@ -596,14 +476,24 @@ export function useAudioTranscription({
     };
 
     const runFlush = async () => {
-      if (!stillActive() || !pendingFlushRef.current || busyRef.current) return;
+      if (!stillActive() || !pendingFlushRef.current) return;
+      // Question is already on screen from the live socket. Answer that text
+      // now — don't wait for a silence-take STT that is still in flight.
+      const liveReady = liveOpenRef.current && sentenceRef.current.trim().length >= 8;
+      if (busyRef.current && !liveReady) return;
       pendingFlushRef.current = false;
+      if (liveReady) {
+        ingestSpeech(sentenceRef.current.trim(), Date.now(), "full");
+        return;
+      }
       busyRef.current = true;
       reportTranscribing(true);
       const speechAt = Date.now();
+      const originGen = utteranceGenRef.current;
       try {
         const spec = speculativeRef.current;
         const peekDraft = spec?.text?.trim() || "";
+        const peekGen = spec?.gen ?? originGen;
         // Ctrl+Enter: take buffered speech now (no silence wait), then STT.
         // Prefer peek only when take barely grew — never discard a longer clip.
         const chunk = await forceTakeAudioChunk(MIN_SPEECH_MS);
@@ -615,14 +505,14 @@ export function useAudioTranscription({
           speculativeRef.current = null;
           specForResolve?.controller.abort();
           if (specForResolve && peekDraft && peekReusable(peekDraft, specForResolve, chunk.durationMs)) {
-            ingestSpeech(peekDraft, speechAt);
+            ingestSpeech(peekDraft, speechAt, specForResolve.tailOnly ? "tail" : "full", peekGen);
             return;
           }
           const text = await resolveTranscript(chunk, specForResolve ?? spec, (partial) =>
-            ingestSpeech(partial, speechAt),
+            ingestSpeech(partial, speechAt, "full", originGen),
           );
           if (!stillActive() || !text) return;
-          ingestSpeech(text, speechAt);
+          ingestSpeech(text, speechAt, "full", originGen);
           return;
         }
 
@@ -630,22 +520,23 @@ export function useAudioTranscription({
         const fallbackMode = spec?.tailOnly ? "tail" : "full";
         if (peekDraft) {
           speculativeRef.current = null;
-          ingestSpeech(peekDraft, speechAt, fallbackMode);
+          ingestSpeech(peekDraft, speechAt, fallbackMode, peekGen);
           return;
         }
         if (spec?.done && spec.text.trim()) {
           speculativeRef.current = null;
-          ingestSpeech(spec.text, speechAt, fallbackMode);
+          ingestSpeech(spec.text, speechAt, fallbackMode, peekGen);
           return;
         }
         if (spec && !spec.done) {
           const peekText = await spec.promise;
           if (!stillActive()) return;
           speculativeRef.current = null;
-          if (peekText.trim()) ingestSpeech(peekText, speechAt, spec.tailOnly ? "tail" : "full");
+          if (peekText.trim()) ingestSpeech(peekText, speechAt, spec.tailOnly ? "tail" : "full", peekGen);
         }
       } catch (err) {
         if (import.meta.env.DEV) console.warn("[audio] flush transcribe failed:", err);
+        onTranscribeErrorRef.current?.();
       } finally {
         busyRef.current = false;
         reportTranscribing(false);
@@ -664,6 +555,7 @@ export function useAudioTranscription({
         return;
       }
 
+      const originGen = utteranceGenRef.current;
       const chunk = await takeAudioChunk(MIN_SPEECH_MS);
       if (!stillActive()) return;
       if (chunk?.audioBase64) {
@@ -675,16 +567,17 @@ export function useAudioTranscription({
         try {
           const spec = speculativeRef.current;
           if (spec?.text?.trim()) {
-            ingestSpeech(spec.text, speechAt, spec.tailOnly ? "tail" : "full");
+            ingestSpeech(spec.text, speechAt, spec.tailOnly ? "tail" : "full", spec.gen);
           }
           speculativeRef.current = null;
           const text = await resolveTranscript(chunk, spec, (partial) =>
-            ingestSpeech(partial, speechAt),
+            ingestSpeech(partial, speechAt, "full", originGen),
           );
           if (!stillActive() || !text) return;
-          ingestSpeech(text, speechAt);
+          ingestSpeech(text, speechAt, "full", originGen);
         } catch (err) {
           if (import.meta.env.DEV) console.warn("[audio] transcription tick failed:", err);
+          onTranscribeErrorRef.current?.();
         } finally {
           busyRef.current = false;
           reportTranscribing(false);
@@ -695,12 +588,27 @@ export function useAudioTranscription({
         return;
       }
 
-      const spec = speculativeRef.current;
-      // In-flight peek — don't stack another STT; take/flush will reuse it.
-      if (spec && !spec.done) {
-        reportTranscribing(true);
-        reportHearing(true);
+      if (liveOpenRef.current) {
+        const liveSpec = speculativeRef.current;
+        if (liveSpec && !liveSpec.done) {
+          liveSpec.controller.abort();
+          speculativeRef.current = null;
+        }
+        if (!busyRef.current) reportTranscribing(false);
         return;
+      }
+
+      let spec = speculativeRef.current;
+      // In-flight peek — don't stack another STT unless this one is already late.
+      if (spec && !spec.done) {
+        if (Date.now() - spec.startedAt < STALE_PEEK_MS) {
+          reportTranscribing(true);
+          reportHearing(true);
+          return;
+        }
+        spec.controller.abort();
+        speculativeRef.current = null;
+        spec = null;
       }
 
       // Prefer near-end silence peek; else mid-speech progress peek for early Q text.
@@ -710,7 +618,15 @@ export function useAudioTranscription({
       // payload — the old code shipped 100–300KB of base64 audio per tick and
       // threw it away, which kept the main window's JS thread (stream parsing,
       // overlay emits) busy while the answer was streaming.
-      const minDuration = spec ? spec.durationMs + PEEK_REFRESH_GROWTH_MS : undefined;
+      const draftText = speculativeRef.current?.text?.trim() || sentenceRef.current.trim();
+      const numericStillGrowing = Boolean(
+        draftText &&
+          (isIncompleteNumericComparator(draftText) ||
+            isDanglingComparatorPhrase(draftText) ||
+            isIncompleteBetweenRange(draftText)),
+      );
+      const peekGrowthMs = numericStillGrowing ? 120 : PEEK_REFRESH_GROWTH_MS;
+      const minDuration = spec ? spec.durationMs + peekGrowthMs : undefined;
       const silencePeek = await peekAudioChunk(MIN_SPEECH_MS, minDuration);
       // Empty silence stubs ("speech grew but not enough for refresh") must not
       // block progress peek — mid-speech STT would stall until a long pause.
@@ -721,7 +637,7 @@ export function useAudioTranscription({
       if (!stillActive()) return;
       if (!peek) {
         if (spec?.done && spec.text) {
-          ingestSpeech(spec.text, Date.now(), spec.tailOnly ? "tail" : "full");
+          ingestSpeech(spec.text, Date.now(), spec.tailOnly ? "tail" : "full", spec.gen);
           if (!busyRef.current) reportTranscribing(false);
           reportHearing(false);
           return;
@@ -733,9 +649,14 @@ export function useAudioTranscription({
 
       reportHearing(true);
       // Refresh speculative when speech grew — old peek used to freeze Q text until silence.
-      if (peek.audioBase64 && (!spec || peek.durationMs > spec.durationMs + PEEK_REFRESH_GROWTH_MS)) {
+      const shouldRefreshPeek =
+        !spec ||
+        peek.durationMs > spec.durationMs + peekGrowthMs ||
+        (numericStillGrowing && spec.done && peek.durationMs > spec.durationMs + 40);
+      if (peek.audioBase64 && shouldRefreshPeek) {
         const fromProgress = !silencePeek?.audioBase64;
-        const tailOnly = fromProgress && peek.durationMs >= TAIL_PREVIEW_MS;
+        const tailOnly =
+          Boolean(peek.tail) || (fromProgress && peek.durationMs >= TAIL_PREVIEW_MS);
         startSpeculative(peek.audioBase64, peek.durationMs, tailOnly);
       } else if (!busyRef.current && spec?.done) {
         reportTranscribing(false);
@@ -770,6 +691,7 @@ export function useAudioTranscription({
       speculativeRef.current = null;
       orphanTailRef.current = "";
       draftFromTailRef.current = false;
+      ingestRef.current = null;
       runFlushRef.current = null;
       if (hearing) onHearingRef.current?.(false);
       onTranscribingRef.current?.(false);
@@ -784,5 +706,40 @@ export function useAudioTranscription({
     prefs?.meetingAudioLanguage,
     interruptEpoch,
     resetEpoch,
+  ]);
+
+  useEffect(() => {
+    if (!enabled || paused || !prefs?.token) {
+      liveOpenRef.current = false;
+      return;
+    }
+    // Bearer grant socket — words stream in while the interviewer is still talking.
+    return startLiveCaption({
+      getPrefs: () => prefsRef.current,
+      onText: (text) => {
+        liveTextAtRef.current = Date.now();
+        ingestRef.current?.(text, Date.now(), "full");
+      },
+      onHearing: (hearing) => {
+        noteRepeatHearing(hearing);
+        onHearingRef.current?.(hearing);
+      },
+      onOpen: () => {
+        liveOpenRef.current = true;
+      },
+      onClose: () => {
+        liveOpenRef.current = false;
+      },
+    });
+  }, [
+    enabled,
+    paused,
+    prefs?.token,
+    prefs?.apiUrl,
+    prefs?.meetingAudioLanguage,
+    interruptEpoch,
+    resetEpoch,
+    answeredEpoch,
+    LIVE_SOCKET_EPOCH,
   ]);
 }

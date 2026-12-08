@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import { DEMO_USER, FREE_LIMIT_UPGRADE_MSG, FREE_PARTIAL_UPGRADE_MSG } from "../lib/constants";
 import {
@@ -35,9 +35,7 @@ import {
   isSplitQuestionTail,
   isSubstantialQuestion,
   isTruncatedQuestion,
-  isUtteranceContinuation,
   isWhisperHallucination,
-  mergeUtterance,
   normalizeUtterance,
   pickDisplayQuestion,
   shouldAttachResumeForQuestion,
@@ -94,6 +92,17 @@ import {
   initializeInteractiveTaskSession,
 } from "../lib/interactiveTaskContext";
 import type { TaskSession } from "../lib/taskSession";
+import {
+  AUTO_ANSWER_TUNING,
+  autoAnswerTimeout,
+  createAutoAnswerState,
+  noteAutoOutcome,
+  noteAutoProgress,
+  noteVoiceAnswered,
+  stepAutoAnswer,
+  type AutoAnswerHold,
+  type AutoAnswerState,
+} from "../lib/autoAnswer";
 import { useAudioTranscription } from "./useAudioTranscription";
 import {
   captureScreenshot,
@@ -111,7 +120,17 @@ import {
   stopSystemAudio,
   toggleOverlay as toggleAppVisibility,
 } from "../lib/tauri";
-import type { AudioStatus, AnswerEntry, OverlayPayload, Prefs, SolveResult, UserProfile } from "../lib/types";
+import type {
+  AudioStatus,
+  AnswerEntry,
+  OverlayPayload,
+  Prefs,
+  SolveResult,
+  UserProfile,
+} from "../lib/types";
+
+/** Which path started a voice answer. Both run the same answer pipeline. */
+type VoiceAnswerTrigger = "manual" | "auto";
 
 function emptyResult(): SolveResult {
   return {
@@ -200,6 +219,16 @@ export function useInterviewSession() {
     } as const;
   }, []);
 
+  /**
+   * Auto Answer (optional, off by default) — see lib/autoAnswer.ts.
+   * Controller state lives in a ref: it changes every tick and must not re-render.
+   */
+  const autoOverlayFields = useCallback((): Pick<OverlayPayload, "autoAnswer"> => {
+    return {
+      autoAnswer: Boolean(prefsRef.current?.autoAnswer),
+    };
+  }, []);
+
   const audioRef = useRef<AudioStatus | null>(null);
   audioRef.current = audio;
 
@@ -286,8 +315,9 @@ export function useInterviewSession() {
         screenshotPending: screenshotPendingRef.current,
         interactiveHandsOn: interactiveHandsOnRef.current,
         ...multiOverlayFields(),
+        ...autoOverlayFields(),
       }) as const,
-    [multiOverlayFields],
+    [autoOverlayFields, multiOverlayFields],
   );
 
   /** Serialize emits; always re-read answer/transcript refs last so stale pushes cannot wipe a live Q. */
@@ -304,6 +334,8 @@ export function useInterviewSession() {
         screenshotPending: screenshotPendingRef.current,
         // Authoritative multi-shot state — never let a partial payload revive old thumbs.
         ...multiOverlayFields(),
+        // Same for the Auto Answer toggle + status chip.
+        ...autoOverlayFields(),
       });
     };
     const next = overlayChainRef.current.then(run, run);
@@ -312,7 +344,7 @@ export function useInterviewSession() {
       () => undefined,
     );
     return next;
-  }, [multiOverlayFields, overlayMeta]);
+  }, [autoOverlayFields, multiOverlayFields, overlayMeta]);
 
   /**
    * Assisted Interactive refresh — capture only, never solves / never spends credits.
@@ -444,9 +476,12 @@ export function useInterviewSession() {
     const current = prefsRef.current;
     const prevMulti = Boolean(current?.multipleScreenshotMode);
     const nextMulti = Boolean(next.multipleScreenshotMode);
+    const prevAuto = Boolean(current?.autoAnswer);
+    const nextAuto = Boolean(next.autoAnswer);
     const merged = {
       ...next,
       multipleScreenshotMode: nextMulti,
+      autoAnswer: nextAuto,
       rememberMe: next.rememberMe ?? current?.rememberMe ?? false,
       rememberedEmail:
         next.rememberedEmail ?? current?.rememberedEmail ?? "",
@@ -481,6 +516,18 @@ export function useInterviewSession() {
         multipleScreenshotMode: nextMulti,
       }).catch(() => undefined);
     }
+
+    // Auto Answer toggle: reflect it in the overlay right away. Nothing else
+    // changes here — a request that is already running is left alone, and the
+    // controller picks the new value up on its next tick.
+    if (prevAuto !== nextAuto) {
+      void pushOverlay({
+        mode: merged.mode,
+        hasScreenshot: Boolean(lastCaptureRef.current),
+        creditBalance: userRef.current?.creditBalance,
+        ...overlayMeta(),
+      }).catch(() => undefined);
+    }
   }, [overlayMeta, pushOverlay]);
 
   const requireInterview = useCallback((action: string) => {
@@ -500,6 +547,23 @@ export function useInterviewSession() {
   const lastSolveHadScreenRef = useRef(false);
   /** Image currently in-flight for screenshot solve — Ctrl+Enter must not abort/restart it. */
   const analyzingShotRef = useRef<string | null>(null);
+  /**
+   * Bookkeeping written by runAnalyze and only read by Auto Answer, so it can
+   * tell "my request is running / failed" from "the user started something else".
+   */
+  const autoAnswerStateRef = useRef<AutoAnswerState>(createAutoAnswerState());
+  const activeAnalyzeRef = useRef<{ answerId: string; generation: number } | null>(null);
+  const lastAnalyzeFailureRef = useRef<{ answerId: string; message: string; at: number } | null>(
+    null,
+  );
+  /** "Already answered" markers as they were before an automatic answer — restored if it fails. */
+  const autoAnswerUndoRef = useRef<{ key: string | null; text: string | null; at: number } | null>(
+    null,
+  );
+  /** Answer length last seen for the automatic request (stall detection). */
+  const autoAnswerProgressRef = useRef(0);
+  /** Unexpected audio-capture stop: bounded restart while Auto Answer is on. */
+  const captureWatchRef = useRef({ sawCapturing: false, lostAt: 0, attempts: 0, lastAttemptAt: 0 });
   /** Pasted/typed chat question from overlay composer — preferred by Ctrl+Enter. */
   const chatDraftRef = useRef("");
   /** Attached interviewer document for chat/paste answers. */
@@ -538,7 +602,12 @@ export function useInterviewSession() {
   /** In-memory STT text — available before overlay paint. */
   const liveAudioTextRef = useRef("");
   const answerVoiceQuestionRef = useRef<
-    (question: string, existingEntryId?: string, force?: boolean) => boolean
+    (
+      question: string,
+      existingEntryId?: string,
+      force?: boolean,
+      trigger?: VoiceAnswerTrigger,
+    ) => boolean
   >(() => false);
   const markVoiceAnswered = useCallback((question: string) => {
     const trimmed = question.trim();
@@ -590,13 +659,9 @@ export function useInterviewSession() {
       // Never open a draft from a VAD tail clip alone — wait for the question head.
       if (isSplitQuestionTail(trimmed) && !existingDraft) return;
 
-      const displayText =
-        existingDraft &&
-        normalizeUtterance(trimmed) !== normalizeUtterance(existingDraft.question) &&
-        (isSplitQuestionTail(trimmed) ||
-          isUtteranceContinuation(existingDraft.question, trimmed))
-          ? mergeUtterance(existingDraft.question, trimmed)
-          : trimmed;
+      // The audio hook publishes the assembled draft, not a delta. Display
+      // that same snapshot that Ctrl+Enter receives; don't merge it again.
+      const displayText = trimmed;
 
       heldCombineVoiceRef.current = { text: displayText, at: Date.now() };
 
@@ -846,6 +911,7 @@ export function useInterviewSession() {
           : null;
 
       const answerId = input.existingEntryId ?? reusable?.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      activeAnalyzeRef.current = { answerId, generation };
 
       answerHistoryRef.current = answerHistoryRef.current.filter((entry) => {
         if (entry.id === answerId) return true;
@@ -1188,6 +1254,7 @@ export function useInterviewSession() {
           : err instanceof Error
             ? err.message
             : "Analyze failed";
+        lastAnalyzeFailureRef.current = { answerId, message, at: Date.now() };
         setError(message);
         // Keep captured multi-shots on AI/network failure so the user can retry.
         if (isScreenshot) {
@@ -1291,7 +1358,15 @@ export function useInterviewSession() {
   );
 
   const answerVoiceQuestion = useCallback(
-    (question: string, existingEntryId?: string, force = false) => {
+    (
+      question: string,
+      existingEntryId?: string,
+      force = false,
+      // "manual" = Ctrl+Enter and the existing flows. "auto" = Auto Answer.
+      // Both run everything below; the only differences are the two guards
+      // marked "Auto Answer".
+      trigger: VoiceAnswerTrigger = "manual",
+    ) => {
       const trimmed = question.trim();
       // Ctrl+Enter = answer whatever audio text has accumulated in the Q section so far.
       if (!trimmed || isWhisperHallucination(trimmed)) return false;
@@ -1300,6 +1375,20 @@ export function useInterviewSession() {
         !isInterviewerProceedReply(trimmed)
       ) {
         return false;
+      }
+
+      // Auto Answer: Ctrl+Enter on a question Auto Answer has just sent must not
+      // start a second request for it. Report "handled" and show the overlay.
+      const autoInFlight = autoAnswerStateRef.current.inFlight;
+      if (
+        trigger === "manual" &&
+        autoInFlight &&
+        (existingEntryId === autoInFlight.draftId ||
+          isSameSpokenQuestion(trimmed, autoInFlight.question))
+      ) {
+        void showOverlay().catch(() => undefined);
+        setOverlayOn(true);
+        return true;
       }
 
       const prevText = lastAudioQuestionTextRef.current;
@@ -1318,6 +1407,20 @@ export function useInterviewSession() {
         lastSolveHadScreen: lastSolveHadScreenRef.current,
       });
       const isExtension = isQuestionExtension(prevText || "", trimmed);
+      const openVoiceDraft = Boolean(
+        existingEntryId &&
+        answerHistoryRef.current.some(
+          (entry) =>
+            entry.id === existingEntryId &&
+            entry.questionStreaming &&
+            !entry.result.solution.trim(),
+        ),
+      );
+      // Manual Ctrl+Enter may answer the open draft even if it matches the last ask.
+      const answeringOpenDraft = Boolean(force && trigger === "manual" && openVoiceDraft);
+      // Auto Answer on a new draft the interviewer spoke again — same words included.
+      // The detector already ignored leftovers that arrived with no new speech.
+      const autoRepeat = Boolean(trigger === "auto" && openVoiceDraft);
       // Screenshot-extracted headlines must not block a new spoken question.
       const alreadyAnswered = answerHistoryRef.current.some(
         (entry) =>
@@ -1330,6 +1433,8 @@ export function useInterviewSession() {
       // Never re-solve the exact previous ask — even on Ctrl+Enter.
       // Extensions of the same ask are allowed; distinct follow-ups are allowed.
       if (
+        !answeringOpenDraft &&
+        !autoRepeat &&
         !isExtension &&
         (alreadyAnswered ||
           key === lastAudioQuestionRef.current ||
@@ -1356,6 +1461,13 @@ export function useInterviewSession() {
             : liveDraftIdRef.current);
 
       markVoiceAnswered(trimmed);
+      // Tell Auto Answer a voice answer started (either trigger) so it drops
+      // whatever it was waiting on and never sends this question again.
+      autoAnswerStateRef.current = noteVoiceAnswered(autoAnswerStateRef.current, {
+        draftId: existingEntryId ?? draftId ?? null,
+        question: trimmed,
+        now: Date.now(),
+      });
 
       // "what's on this screen?" / "explain the error on this page" — new capture + spoken ask.
       if (refersToOnScreenQuestion(trimmed)) {
@@ -1508,6 +1620,276 @@ export function useInterviewSession() {
   overlayMetaRef.current = overlayMeta;
   persistRef.current = persist;
 
+  /* ------------------------------------------------------------------------ */
+  /* Auto Answer                                                              */
+  /*                                                                          */
+  /* Separate trigger, same pipeline: when the controller decides the open    */
+  /* draft is a finished interview question it calls answerVoiceQuestion —    */
+  /* the function Ctrl+Enter calls — with trigger "auto". It never edits the  */
+  /* transcript or the draft, so Ctrl+Enter keeps working on whatever it      */
+  /* declines to answer.                                                      */
+  /* ------------------------------------------------------------------------ */
+
+  /**
+   * The automatic request failed or stalled. No automatic retry: put the
+   * question back as an open draft so Ctrl+Enter can answer it.
+   */
+  const failAutoAnswer = useCallback(
+    (
+      reason: { kind: "error"; message: string } | { kind: "timeout" },
+      opts: { cancel: boolean },
+    ) => {
+      const state = autoAnswerStateRef.current;
+      const inFlight = state.inFlight;
+      if (!inFlight) return;
+      const now = Date.now();
+      const message =
+        reason.kind === "timeout"
+          ? "Auto Answer timed out. Press Ctrl+Enter to try again."
+          : reason.message;
+
+      if (opts.cancel) {
+        // Same invalidation Ctrl+G uses — the stalled stream can no longer write into the UI.
+        analyzeGenerationRef.current += 1;
+        analyzeAbortRef.current?.abort();
+        analyzeAbortRef.current = null;
+        analyzingRef.current = false;
+        setAnalyzing(false);
+      }
+
+      const entry = answerHistoryRef.current.find((item) => item.id === inFlight.draftId);
+      if (entry?.result.solution.trim()) {
+        // Keep what already streamed; just stop showing it as in progress.
+        answerHistoryRef.current = answerHistoryRef.current.map((item) =>
+          item.id === inFlight.draftId ? { ...item, streaming: false } : item,
+        );
+      } else {
+        answerHistoryRef.current = answerHistoryRef.current.filter(
+          (item) => item.id !== inFlight.draftId,
+        );
+        // A newer spoken question may already be on screen — that one stays the draft.
+        const newerDraft = answerHistoryRef.current.some(
+          (item) => item.questionStreaming && !item.result.solution.trim(),
+        );
+        if (!newerDraft) {
+          const id = `draft-${now}`;
+          liveDraftIdRef.current = id;
+          answerHistoryRef.current = [
+            {
+              id,
+              question: inFlight.question,
+              result: emptyResult(),
+              at: now,
+              questionStreaming: true,
+              source: "voice" as const,
+            },
+            ...answerHistoryRef.current,
+          ].slice(0, 50);
+        }
+        // The question was not answered after all — undo the "already answered" markers.
+        const undo = autoAnswerUndoRef.current;
+        if (undo && lastAudioQuestionTextRef.current === inFlight.question) {
+          lastAudioQuestionRef.current = undo.key;
+          lastAudioQuestionTextRef.current = undo.text;
+          lastVoiceAnsweredAtRef.current = undo.at;
+        }
+      }
+      autoAnswerUndoRef.current = null;
+      autoAnswerStateRef.current = noteAutoOutcome(state, reason, now);
+
+      setError(message);
+      const current = prefsRef.current;
+      if (current) {
+        void pushOverlay({
+          mode: current.mode,
+          analyzing: false,
+          streaming: false,
+          error: message,
+          creditBalance: userRef.current?.creditBalance,
+          result: lastResultRef.current,
+          hasScreenshot: Boolean(lastCaptureRef.current),
+          ...overlayMeta(),
+        });
+      }
+    },
+    [overlayMeta, pushOverlay],
+  );
+
+  const runAutoAnswerTick = useCallback(() => {
+    const now = Date.now();
+    const current = prefsRef.current;
+    const toggleOn = Boolean(current?.autoAnswer);
+    const interviewActive = interviewOnRef.current;
+
+    // 1. Outcome of the automatic request that is in flight (also after the
+    //    toggle was switched off — the request itself is never interrupted).
+    const inFlight = autoAnswerStateRef.current.inFlight;
+    if (inFlight) {
+      const entry = answerHistoryRef.current.find((item) => item.id === inFlight.draftId);
+      const active = activeAnalyzeRef.current;
+      const running =
+        active?.answerId === inFlight.draftId &&
+        active?.generation === analyzeGenerationRef.current &&
+        analyzingRef.current;
+      const failure = lastAnalyzeFailureRef.current;
+      if (failure && failure.answerId === inFlight.draftId && failure.at >= inFlight.startedAt) {
+        failAutoAnswer({ kind: "error", message: failure.message }, { cancel: false });
+      } else if (
+        entry &&
+        !entry.streaming &&
+        !entry.questionStreaming &&
+        entry.result.solution.trim()
+      ) {
+        autoAnswerUndoRef.current = null;
+        autoAnswerStateRef.current = noteAutoOutcome(
+          autoAnswerStateRef.current,
+          { kind: "success" },
+          now,
+        );
+      } else if (running) {
+        const length = entry?.result.solution.length ?? 0;
+        if (length !== autoAnswerProgressRef.current) {
+          autoAnswerProgressRef.current = length;
+          autoAnswerStateRef.current = noteAutoProgress(autoAnswerStateRef.current, now);
+        }
+        if (autoAnswerTimeout(autoAnswerStateRef.current, now, true)) {
+          failAutoAnswer({ kind: "timeout" }, { cancel: true });
+        }
+      } else if (!entry || !entry.questionStreaming) {
+        // It started and is no longer ours: the user cleared the session, stopped
+        // the interview, or started another answer. Nothing to report.
+        autoAnswerUndoRef.current = null;
+        autoAnswerStateRef.current = noteAutoOutcome(
+          autoAnswerStateRef.current,
+          { kind: "superseded" },
+          now,
+        );
+      } else if (autoAnswerTimeout(autoAnswerStateRef.current, now, false)) {
+        // Still an open draft: the pipeline never started the request.
+        failAutoAnswer(
+          { kind: "error", message: "Auto Answer could not start. Press Ctrl+Enter to answer." },
+          { cancel: false },
+        );
+      }
+    }
+
+    const status = audioRef.current;
+    const enabled = toggleOn && interviewActive && !audioPausedRef.current;
+
+    // 2. Audio capture stopped on its own: restart it, at most twice.
+    const watch = captureWatchRef.current;
+    if (enabled && status) {
+      if (status.capturing) {
+        watch.sawCapturing = true;
+        watch.lostAt = 0;
+        if (watch.attempts && now - watch.lastAttemptAt > 60_000) watch.attempts = 0;
+      } else if (watch.sawCapturing) {
+        if (!watch.lostAt) watch.lostAt = now;
+        if (now - watch.lostAt >= 2000 && watch.attempts < 2 && now - watch.lastAttemptAt >= 5000) {
+          watch.attempts += 1;
+          watch.lastAttemptAt = now;
+          void startSystemAudio()
+            .then((next) => {
+              if (!interviewOnRef.current || audioPausedRef.current) return;
+              setAudio(next);
+              audioRef.current = next;
+            })
+            .catch(() => undefined);
+        }
+      }
+    }
+
+    // 3. Look at the draft Ctrl+Enter would answer and decide.
+    const draft = answerHistoryRef.current.find(
+      (entry) =>
+        entry.questionStreaming && entry.question.trim() && !entry.result.solution.trim(),
+    );
+    const priorQuestion =
+      answerHistoryRef.current.find(
+        (entry) =>
+          !entry.streaming &&
+          !entry.questionStreaming &&
+          entry.result.solution.trim() &&
+          !isGenericQuestionLabel(entry.question),
+      )?.question ?? lastAudioQuestionTextRef.current;
+    // Another workflow owns the next answer: a held screenshot (Ctrl+H), a
+    // typed/pasted question, or an exhausted free quota.
+    const hold: AutoAnswerHold | null = screenshotPendingRef.current
+      ? "screenshot"
+      : chatDraftRef.current.trim() || chatDocumentRef.current
+        ? "typing"
+        : isFreeExploreExhausted(userRef.current)
+          ? "limit"
+          : null;
+
+    const result = stepAutoAnswer(autoAnswerStateRef.current, {
+      now,
+      enabled,
+      draftId: draft?.id ?? null,
+      draftText: draft?.question ?? "",
+      // Hearing counts as still talking, same as the VAD. A breath must not send
+      // a half-written question into the manual answer prompt.
+      speaking: Boolean(status?.speaking) || audioHearingRef.current,
+      transcribing: audioTranscribingRef.current,
+      analyzing: analyzingRef.current,
+      hold,
+      priorQuestion: priorQuestion ?? null,
+    });
+    autoAnswerStateRef.current = result.state;
+
+    if (result.fire) {
+      autoAnswerUndoRef.current = {
+        key: lastAudioQuestionRef.current,
+        text: lastAudioQuestionTextRef.current,
+        at: lastVoiceAnsweredAtRef.current,
+      };
+      autoAnswerProgressRef.current = 0;
+      // The same call Ctrl+Enter makes for this draft.
+      const accepted = answerVoiceQuestionRef.current(
+        result.fire.question,
+        result.fire.draftId,
+        true,
+        "auto",
+      );
+      if (accepted) {
+        // Same glow as Ctrl+Enter (overlay listens for solve-requested).
+        void emit("solve-requested").catch(() => undefined);
+      } else {
+        // The pipeline says this was already answered — not an error, never retried.
+        autoAnswerUndoRef.current = null;
+        autoAnswerStateRef.current = noteAutoOutcome(
+          autoAnswerStateRef.current,
+          { kind: "rejected" },
+          now,
+        );
+      }
+    }
+  }, [failAutoAnswer]);
+
+  const runAutoAnswerTickRef = useRef(runAutoAnswerTick);
+  runAutoAnswerTickRef.current = runAutoAnswerTick;
+
+  const autoAnswerOn = Boolean(prefs?.autoAnswer);
+  useEffect(() => {
+    if (!interviewOn) {
+      autoAnswerStateRef.current = createAutoAnswerState();
+      captureWatchRef.current = { sawCapturing: false, lostAt: 0, attempts: 0, lastAttemptAt: 0 };
+      return;
+    }
+    // Off = no timer at all. The one exception: a request Auto Answer already
+    // started is followed to its end so a failure can still hand the question
+    // back to Ctrl+Enter.
+    runAutoAnswerTickRef.current();
+    if (!autoAnswerOn && !autoAnswerStateRef.current.inFlight) return;
+    const timer = setInterval(() => {
+      runAutoAnswerTickRef.current();
+      if (!prefsRef.current?.autoAnswer && !autoAnswerStateRef.current.inFlight) {
+        clearInterval(timer);
+      }
+    }, AUTO_ANSWER_TUNING.tickMs);
+    return () => clearInterval(timer);
+  }, [interviewOn, autoAnswerOn]);
+
   const clearChatDraft = useCallback(() => {
     chatDraftRef.current = "";
     chatDocumentRef.current = null;
@@ -1652,7 +2034,10 @@ export function useInterviewSession() {
     };
 
     const draft = answerHistoryRef.current.find(
-      (entry) => entry.questionStreaming && entry.question.trim(),
+      (entry) =>
+        entry.questionStreaming &&
+        entry.question.trim() &&
+        !entry.result.solution.trim(),
     );
     const draftText = draft?.question.trim() || "";
     const liveText = liveAudioTextRef.current.trim();
@@ -1661,7 +2046,10 @@ export function useInterviewSession() {
     const heldText = heldCombine?.text.trim() || "";
     let questionText = "";
     let questionDraftId: string | undefined;
-    if (draftText && !isStaleVoiceQuestion(draftText, draft?.at)) {
+    // The line still waiting in the question box is what Ctrl+Enter must answer.
+    // Timestamp / "same as last ask" checks were dropping that press once STT had
+    // already finished and there was nothing left to flush.
+    if (draftText) {
       questionText = draftText;
       questionDraftId = draft?.id;
     } else if (liveText && !isStaleVoiceQuestion(liveText)) {
@@ -1950,6 +2338,16 @@ export function useInterviewSession() {
             ...current,
             multipleScreenshotMode: enabled,
           });
+        }),
+      );
+
+      await attach(() =>
+        listen<{ enabled?: boolean }>("set-auto-answer", (event) => {
+          const current = prefsRef.current;
+          if (!current) return;
+          const enabled = Boolean(event.payload?.enabled);
+          if (Boolean(current.autoAnswer) === enabled) return;
+          void persistRef.current({ ...current, autoAnswer: enabled });
         }),
       );
 
@@ -2350,6 +2748,9 @@ export function useInterviewSession() {
     analyzingRef.current = false;
     analyzingShotRef.current = null;
     setAnalyzing(false);
+    // Start over also forgets Auto Answer's request / duplicate memory.
+    autoAnswerStateRef.current = createAutoAnswerState();
+    autoAnswerUndoRef.current = null;
 
     clearActiveScreenshotSlot();
     if (!interviewActive) {

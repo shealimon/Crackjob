@@ -597,6 +597,11 @@ fn discard_audio_chunk(state: State<AppState>, min_ms: u32) {
 }
 
 #[tauri::command]
+fn pull_live_pcm(state: State<AppState>) -> Option<audio::LivePcm> {
+    state.audio.pull_live_pcm()
+}
+
+#[tauri::command]
 fn set_overlay_layout(
     app: AppHandle,
     state: State<AppState>,
@@ -1188,6 +1193,7 @@ pub fn run() {
             peek_progress_audio_chunk,
             force_take_audio_chunk,
             discard_audio_chunk,
+            pull_live_pcm,
             set_toolbar_window_expanded,
             set_overlay_layout,
             request_solve,

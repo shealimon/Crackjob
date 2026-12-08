@@ -980,6 +980,27 @@ html.stealth-local-cursor * {
   background: rgba(255, 255, 255, 0.06);
 }
 
+.ic-move-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  color: var(--ic-gold-soft);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(201, 169, 97, 0.28);
+  cursor: grab;
+}
+
+.ic-move-btn:hover {
+  color: var(--ic-gold);
+  background: rgba(212, 175, 55, 0.14);
+  border-color: rgba(212, 175, 55, 0.45);
+}
+
+.ic-move-btn:active {
+  cursor: grabbing;
+  background: rgba(212, 175, 55, 0.22);
+}
+
 .ic-icon-btn.is-active {
   background: rgba(212, 175, 55, 0.18);
   color: var(--ic-gold);
@@ -1700,29 +1721,6 @@ kbd.ic-kbd,
   opacity: 0.72;
 }
 
-.ic-toggle-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  cursor: pointer;
-}
-
-.ic-toggle-row strong {
-  display: block;
-  font-size: 13px;
-  color: var(--ic-text);
-}
-
-.ic-toggle-hint {
-  display: block;
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--ic-muted);
-}
-
 .ic-toggle {
   appearance: none;
   width: 42px;
@@ -1861,6 +1859,7 @@ kbd.ic-kbd,
   height: 28px;
   box-sizing: border-box;
 }
+
 
 .ic-hotkey-pill.is-button {
   cursor: pointer;

@@ -12,7 +12,7 @@
     "tauri:build": "node scripts/run-tauri.mjs build",
     "bump:msi-version": "node scripts/bump-msi-version.mjs",
     "wix:assets": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-wix-installer-assets.ps1",
-    "test:contracts": "npx --yes tsx src/lib/taskSession.verify.ts && npx --yes tsx src/lib/activeScreenshot.verify.ts && npx --yes tsx src/lib/interactiveOrchestration.verify.ts && npx --yes tsx src/lib/interactiveCapture.verify.ts && npx --yes tsx src/lib/interactiveTaskContext.verify.ts && npx --yes tsx src/lib/interactive-live-scenarios.verify.ts && npx --yes tsx src/lib/interviewSpeech.verify.ts"
+    "test:contracts": "npx --yes tsx src/lib/taskSession.verify.ts && npx --yes tsx src/lib/activeScreenshot.verify.ts && npx --yes tsx src/lib/interactiveOrchestration.verify.ts && npx --yes tsx src/lib/interactiveCapture.verify.ts && npx --yes tsx src/lib/interactiveTaskContext.verify.ts && npx --yes tsx src/lib/interactive-live-scenarios.verify.ts && npx --yes tsx src/lib/interviewSpeech.verify.ts && npx --yes tsx src/lib/autoAnswer.verify.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

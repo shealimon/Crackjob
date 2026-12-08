@@ -124,6 +124,9 @@ fn strip_styles_blocking_wda(hwnd: windows::Win32::Foundation::HWND) {
     };
 
     // These styles commonly make SetWindowDisplayAffinity return error 8.
+    // WS_EX_TOOLWINDOW is stripped only for that first call. Callers must
+    // restore it with mark_task_manager_background — leaving it off puts the
+    // process under Task Manager → Apps instead of Background processes.
     const BLOCKING: u32 = WS_EX_LAYERED.0
         | WS_EX_TRANSPARENT.0
         | WS_EX_NOREDIRECTIONBITMAP.0
@@ -150,6 +153,37 @@ fn strip_styles_blocking_wda(hwnd: windows::Win32::Foundation::HWND) {
         if !STRIP_LOGGED.swap(true, std::sync::atomic::Ordering::SeqCst) {
             eprintln!(
                 "[stealth] WDA style strip: before=0x{ex:x} after=0x{ex_after:x}"
+            );
+        }
+    }
+}
+
+/// Visible top-level windows without WS_EX_TOOLWINDOW land in Task Manager → Apps.
+/// Tool windows are grouped as Background processes. No SetWindowPos: a frame
+/// refresh flickers the local UI, and Task Manager reads GWL_EXSTYLE directly.
+#[cfg(windows)]
+fn mark_task_manager_background(hwnd: windows::Win32::Foundation::HWND) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    };
+
+    let target = affinity_target(hwnd);
+    if target == HWND::default() {
+        return;
+    }
+    unsafe {
+        let style = GetWindowLongPtrW(target, GWL_EXSTYLE) as u32;
+        let next = (style | WS_EX_TOOLWINDOW.0) & !WS_EX_APPWINDOW.0;
+        if next == style {
+            return;
+        }
+        SetWindowLongPtrW(target, GWL_EXSTYLE, next as isize);
+        static LOGGED: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if !LOGGED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            eprintln!(
+                "[stealth] task manager group: background process (ex_style=0x{next:x})"
             );
         }
     }
@@ -183,16 +217,19 @@ fn apply_affinity_to_hwnd(hwnd: windows::Win32::Foundation::HWND) -> Result<(), 
     }
 
     if is_capture_excluded(target) {
+        mark_task_manager_background(target);
         return Ok(());
     }
 
     let _ = apply_dwm_capture_exclusion(target);
     if is_capture_excluded(target) {
+        mark_task_manager_background(target);
         return Ok(());
     }
 
     // Soft path first — no style strip / SetWindowPos (those flicker the local UI).
     if reassert_affinity_only(target) {
+        mark_task_manager_background(target);
         return Ok(());
     }
 
@@ -224,8 +261,10 @@ fn apply_affinity_to_hwnd(hwnd: windows::Win32::Foundation::HWND) -> Result<(), 
                 "[stealth] WDA_EXCLUDEFROMCAPTURE active — local UI visible, hidden from share"
             );
         }
+        mark_task_manager_background(target);
         Ok(())
     } else if fix_monitor_affinity(target) {
+        mark_task_manager_background(target);
         Ok(())
     } else {
         Err(format!(
@@ -793,7 +832,9 @@ pub fn show_window(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-/// Strip blocking styles and ensure WDA_EXCLUDEFROMCAPTURE (never leave MONITOR).
+/// Ensure WDA_EXCLUDEFROMCAPTURE (never leave MONITOR).
+/// When exclusion is already on, do not style-strip — that removed
+/// WS_EX_TOOLWINDOW and left the process under Task Manager → Apps.
 #[cfg(windows)]
 fn restore_exclude_affinity(hwnd: windows::Win32::Foundation::HWND) {
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -801,10 +842,16 @@ fn restore_exclude_affinity(hwnd: windows::Win32::Foundation::HWND) {
     };
 
     let target = affinity_target(hwnd);
+    if read_display_affinity(target) == Some(WDA_EXCLUDEFROMCAPTURE.0) {
+        mark_task_manager_background(target);
+        return;
+    }
+
     strip_styles_blocking_wda(target);
 
     if let Some(aff) = read_display_affinity(target) {
         if aff == WDA_EXCLUDEFROMCAPTURE.0 {
+            mark_task_manager_background(target);
             return;
         }
         if aff == WDA_MONITOR.0 {
@@ -826,6 +873,7 @@ fn restore_exclude_affinity(hwnd: windows::Win32::Foundation::HWND) {
             let _ = SetWindowDisplayAffinity(target, WDA_NONE);
         }
     }
+    mark_task_manager_background(target);
 }
 
 #[cfg(windows)]
@@ -867,6 +915,9 @@ pub fn disguise_window(window: &WebviewWindow) -> Result<(), String> {
     if capture_exclusion_enabled() {
         restore_exclude_affinity(hwnd);
     }
+    // restore_exclude may strip TOOLWINDOW so WDA can be applied. Put it back
+    // last so Task Manager keeps this process under Background processes.
+    mark_task_manager_background(hwnd);
     Ok(())
 }
 

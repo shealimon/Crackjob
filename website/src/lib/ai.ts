@@ -92,10 +92,11 @@ import {
   shouldAttachDirectAnswerExample,
 } from "@/lib/direct-answer-example";
 import {
-  buildDatabaseLanguageContextBlock,
+  buildResolvedDatabaseLanguageContextBlock,
   databaseLanguageFenceTag,
+  logDatabaseDialectResolution,
   looksLikeExplicitDatabaseAsk,
-  shouldApplyDatabaseLanguageContext,
+  resolveTurnDatabaseDialect,
 } from "@/lib/database-language-context";
 import {
   buildPracticalExampleUserBlock,
@@ -656,11 +657,35 @@ Answer the combined task, not a default template:
 Check only what this task needs: edge cases the constraints imply; concurrency, locks, idempotency, or security when the task is about those; complexity when an implementation was requested. Do not add irrelevant edge cases or extra architecture.
 The explanation and the code or query must describe the same behavior. Do not claim a behavior the solution does not implement. Do not claim you ran or tested the code.`;
 
-function buildMultiScreenshotInstruction(databaseLanguage?: string): string {
+function buildMultiScreenshotInstruction(
+  databaseLanguage?: string,
+  questionText?: string,
+  conversationContext?: string,
+): string {
   const db = databaseLanguage?.trim();
+  const q = questionText?.trim() ?? "";
+  if (q) {
+    const resolution = resolveTurnDatabaseDialect({
+      questionText: q,
+      conversationContext,
+      databaseLanguage: db,
+    });
+    if (resolution.applicable && resolution.mode === "override_from_question" && resolution.effectiveDatabase) {
+      return `${MULTI_SCREENSHOT_INSTRUCTION}
+- The current question explicitly specifies ${resolution.effectiveDatabase}. Use ${resolution.effectiveDatabase} syntax and ignore ${db ? `${db} from Settings` : "any other database preference"} for this turn.`;
+    }
+    if (resolution.applicable && resolution.mode === "migration" && resolution.migrationSource && resolution.migrationTarget) {
+      return `${MULTI_SCREENSHOT_INSTRUCTION}
+- Migrate/convert from ${resolution.migrationSource} (source) to ${resolution.migrationTarget} (target). Output valid ${resolution.migrationTarget} syntax.`;
+    }
+    if (resolution.applicable && resolution.mode === "comparison" && resolution.comparisonDatabases.length >= 2) {
+      return `${MULTI_SCREENSHOT_INSTRUCTION}
+- Compare ${resolution.comparisonDatabases.join(" and ")} accurately without collapsing to one Settings database.`;
+    }
+  }
   if (!db) return MULTI_SCREENSHOT_INSTRUCTION;
   return `${MULTI_SCREENSHOT_INSTRUCTION}
-- Settings database language is ${db}. Use it only when the combined task is SQL or database work and the screenshots do not name a different engine.`;
+- Settings database language is ${db}. Use it only when the combined task is SQL or database work and the screenshots do not name a different engine. If any screenshot explicitly specifies a database (e.g. MySQL, SQL Server, Oracle, PostgreSQL, SQLite, MariaDB, MongoDB, Snowflake, BigQuery, Redshift), that database takes strict priority — ignore the ${db} preference from Settings.`;
 }
 
 /** Drop byte-identical frames. First-seen order is kept. Overlapping but different frames stay. */
@@ -773,34 +798,48 @@ function pushPreferredCodeLanguageBlock(
   );
 }
 
-/** Settings → Database Language — injected when the turn is database-related (see database-language-context). */
+/** Dynamic database dialect context — explicit question database > thread continuity > Settings > Generic SQL. */
 function pushDatabaseLanguageContextBlock(parts: string[], options: SolveOptions, question: string) {
-  const databaseLanguage = options.databaseLanguage?.trim();
-  if (!databaseLanguage) return;
   const threadContext = effectiveConversationContext(options, question);
-  if (!shouldApplyDatabaseLanguageContext(question, threadContext)) return;
+  const resolution = resolveTurnDatabaseDialect({
+    questionText: question,
+    conversationContext: threadContext,
+    databaseLanguage: options.databaseLanguage,
+  });
+  if (!resolution.applicable) return;
   // Service DSA: the Database Language setting is for database questions only. General
   // DSA wording ("merge … into", "partition", "index") must not pull the engine into the answer.
   if (
     resolveDsaCompanyStrategy(options.companyType) === "service" &&
     resolveEffectiveSolveInterviewRound(question, threadContext) === "coding_dsa" &&
-    !looksLikeExplicitDatabaseAsk(question, threadContext, databaseLanguage)
+    !looksLikeExplicitDatabaseAsk(question, threadContext, options.databaseLanguage)
   ) {
     return;
   }
-  const block = buildDatabaseLanguageContextBlock(databaseLanguage);
+  const block = buildResolvedDatabaseLanguageContextBlock(resolution);
   if (block) parts.push(block);
 }
 
 function pushCandidatePreferenceBlock(parts: string[], options: SolveOptions, question = "") {
   const companyType = options.companyType;
-  const db = options.databaseLanguage?.trim();
   const q = question.trim() || options.questionText?.trim() || "";
   const threadContext = effectiveConversationContext(options, q);
+  const resolution = resolveTurnDatabaseDialect({
+    questionText: q,
+    conversationContext: threadContext,
+    databaseLanguage: options.databaseLanguage,
+  });
   const lines: string[] = [
     "CANDIDATE PREFERENCES (Settings — internal; never say this aloud):",
   ];
-  if (db && shouldApplyDatabaseLanguageContext(q, threadContext)) {
+  // Only include the Settings Database Language preference when it is actually the effective dialect.
+  // Never emit a conflicting Settings preference when the question overrides, compares, or migrates dialects.
+  if (
+    resolution.applicable &&
+    (resolution.mode === "settings_default" || resolution.mode === "explicit_matches_settings") &&
+    resolution.effectiveDatabase
+  ) {
+    const db = resolution.effectiveDatabase;
     const fence = databaseLanguageFenceTag(db);
     lines.push(
       `- Database Language: ${db}. Runnable SQL/query examples use the ${db} dialect in a \`${fence}\` fence — not vendor-neutral "SQL" or a generic \`sql\` tag.`,
@@ -976,7 +1015,13 @@ ${SHARED_CONVERSATION_CONTINUITY_RULES}`,
 
   // Multi-shot only. A single Interactive capture keeps the historical user text.
   if (resolveSolveImageBase64s(options).length > 1) {
-    parts.push(buildMultiScreenshotInstruction(options.databaseLanguage));
+    parts.push(
+      buildMultiScreenshotInstruction(
+        options.databaseLanguage,
+        question,
+        options.conversationContext,
+      ),
+    );
   }
 
   return parts.join("\n\n");
@@ -1036,7 +1081,13 @@ export function assembleSolveUserText(options: SolveOptions): string {
   // Multi-shot last so stitching rules override any earlier framing.
   // Single image keeps historical prompt bytes unchanged (no multi block).
   if (imageCount > 1) {
-    parts.push(buildMultiScreenshotInstruction(options.databaseLanguage));
+    parts.push(
+      buildMultiScreenshotInstruction(
+        options.databaseLanguage,
+        question,
+        options.conversationContext,
+      ),
+    );
   }
 
   return parts.join("\n\n");
@@ -1360,6 +1411,7 @@ function pushInterviewRoundMandatoryBlocks(
         codeLanguage: options.codeLanguage,
         databaseLanguage: options.databaseLanguage,
         question,
+        conversationContext: threadContext,
       }),
     );
   }
@@ -1867,6 +1919,14 @@ async function* streamCheapTwoStep(options: SolveOptions): AsyncGenerator<Stream
   yield { type: "delta", text: "", result: emptyResult };
 
   const twoStepUserText = buildAnswerUserText(groundedOptions, fullQuestion);
+  logDatabaseDialectResolution(
+    resolveTurnDatabaseDialect({
+      questionText: fullQuestion,
+      conversationContext: effectiveConversationContext(groundedOptions, fullQuestion),
+      databaseLanguage: groundedOptions.databaseLanguage,
+    }),
+    { questionText: fullQuestion, source: groundedOptions.source },
+  );
   const promptContext = promptContextFor(
     fullQuestion,
     groundedOptions.conversationContext,
@@ -2132,6 +2192,14 @@ async function* streamFastSingleCall(options: SolveOptions): AsyncGenerator<Stre
     companyType: groundedOptions.companyType,
   });
   const userContent = await buildStreamUserContent(groundedOptions);
+  logDatabaseDialectResolution(
+    resolveTurnDatabaseDialect({
+      questionText: question,
+      conversationContext: effectiveConversationContext(groundedOptions, question),
+      databaseLanguage: groundedOptions.databaseLanguage,
+    }),
+    { questionText: question, source: groundedOptions.source },
+  );
   const tPrep = Date.now();
   const design = looksLikeDesignQuestion(question);
   const maxOut = getAnswerMaxTokens(groundedOptions, question);

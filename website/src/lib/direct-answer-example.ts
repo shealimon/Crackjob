@@ -3,7 +3,10 @@
  * Spoken answer stays inside THIS-TURN ANSWER LENGTH; fenced examples do not.
  */
 import { classifyAnswerLength } from "@/lib/answer-length";
-import { databaseLanguageFenceTag } from "@/lib/database-language-context";
+import {
+  databaseLanguageFenceTag,
+  resolveTurnDatabaseDialect,
+} from "@/lib/database-language-context";
 import { codeLanguageFenceTag } from "@/lib/prompts";
 import { sqlTurnNeedsQueryFence } from "@/lib/sql-database-round";
 import type { SolveInterviewRound } from "@/lib/solve-routing";
@@ -20,7 +23,7 @@ const PHASED_ROUNDS: ReadonlySet<SolveInterviewRound> = new Set([
 const WRITE_CODE_RE =
   /\b(write|show|give|implement|create|demonstrate|code)\b[^?]{0,48}\b(function|method|class|program|script|snippet|query|sql|algorithm|api)\b/i;
 const SQL_RE =
-  /\b(sql|mysql|postgres(?:ql)?|sqlite|oracle|mssql|tsql|pl\/sql|dbms|select\b|join\b|group by|having|window function|subquery|normalization|foreign key|primary key|index(?:es)?|transaction|isolation level|deadlock|query plan|explain analyze|second highest|nth highest)\b/i;
+  /\b(sql|mysql|my\s+sequel|mariadb|postgres(?:ql)?|sqlite|oracle|mssql|sql\s*server|t-?sql|transact-?sql|pl\/?sql|pl\/?pgsql|mongodb|snowflake|bigquery|redshift|dbms|select\b|join\b|group by|having|window function|subquery|normalization|foreign key|primary key|index(?:es)?|transaction|isolation level|deadlock|query plan|explain analyze|second highest|nth highest)\b/i;
 const OOP_RE =
   /\b(oop|object[- ]oriented|inheritance|polymorphism|encapsulation|abstraction|interface vs class|abstract class|virtual method|override|overload|composition vs inheritance|solid|single responsibility|dependency injection|factory pattern|observer pattern|strategy pattern|class diagram)\b/i;
 const CODE_CONCEPT_RE =
@@ -150,7 +153,12 @@ export function resolveIllustrativeCodeLanguage(
 
 export function buildDirectAnswerExampleBlock(
   kind: DirectAnswerExampleKind,
-  options?: { codeLanguage?: string; databaseLanguage?: string; question?: string },
+  options?: {
+    codeLanguage?: string;
+    databaseLanguage?: string;
+    question?: string;
+    conversationContext?: string;
+  },
 ): string {
   if (kind === "none") return "";
 
@@ -162,12 +170,54 @@ export function buildDirectAnswerExampleBlock(
     : `Use ${lang} from Settings → Code Language in a fenced block tagged \`${fence}\`. Do not switch to Java or another language.`;
 
   if (kind === "sql") {
-    const db = options?.databaseLanguage?.trim();
-    const fenceDb = databaseLanguageFenceTag(db);
-    const fenceTag = db ? fenceDb : "sql";
-    const dbRule = db
-      ? ` Say "${db}" or "in ${db}" only in the first spoken sentence (once total for the whole answer — never again after the fence or in version asides). Query in \`\`\`${fenceDb} with ${db} dialect; fence comments describe the example only, not the product name. Never lead with a fence. Unless the question names another database.`
-      : "";
+    const resolution = resolveTurnDatabaseDialect({
+      questionText: options?.question,
+      conversationContext: options?.conversationContext,
+      databaseLanguage: options?.databaseLanguage,
+    });
+    // Direct callers (e.g. unit tests) may call buildDirectAnswerExampleBlock("sql", { databaseLanguage }) without question text.
+    const fallbackSettingsDb = options?.databaseLanguage?.trim();
+    let fenceTag = "sql";
+    let dbRule = "";
+
+    if (resolution.applicable && resolution.mode === "override_from_question" && resolution.effectiveDatabase) {
+      const eff = resolution.effectiveDatabase;
+      fenceTag = resolution.effectiveFenceTag;
+      const ignoreSettings = resolution.settingsDatabase
+        ? ` Ignore ${resolution.settingsDatabase} from Settings for this question.`
+        : "";
+      dbRule = ` The question explicitly specifies ${eff}: query MUST be in \`\`\`${fenceTag} with valid ${eff} dialect.${ignoreSettings} Fence comments describe the example only, not the product name. Never lead with a fence.`;
+    } else if (resolution.applicable && resolution.mode === "thread_continuation" && resolution.effectiveDatabase) {
+      const eff = resolution.effectiveDatabase;
+      fenceTag = resolution.effectiveFenceTag;
+      const ignoreSettings = resolution.settingsDatabase
+        ? ` Ignore ${resolution.settingsDatabase} from Settings for this follow-up.`
+        : "";
+      dbRule = ` Continue using ${eff} from the earlier turn: query MUST be in \`\`\`${fenceTag} with valid ${eff} dialect.${ignoreSettings} Never lead with a fence.`;
+    } else if (resolution.applicable && resolution.mode === "migration" && resolution.migrationSource && resolution.migrationTarget) {
+      const src = resolution.migrationSource;
+      const tgt = resolution.migrationTarget;
+      fenceTag = resolution.effectiveFenceTag;
+      dbRule = ` Migration from ${src} to ${tgt}: output the converted ${tgt} query in \`\`\`${fenceTag} with valid ${tgt} syntax. Never lead with a fence.`;
+    } else if (resolution.applicable && resolution.mode === "comparison" && resolution.comparisonDatabases.length >= 2) {
+      fenceTag = "sql";
+      dbRule = ` Comparison between ${resolution.comparisonDatabases.join(" and ")}: clearly label each dialect's syntax separately rather than collapsing to one Settings database. Never lead with a fence.`;
+    } else if (resolution.applicable && resolution.mode === "generic_sql") {
+      fenceTag = "sql";
+      const avoid =
+        resolution.excludedDatabases.length > 0
+          ? ` Do NOT use ${resolution.excludedDatabases.join(" or ")}-specific syntax.`
+          : "";
+      dbRule = ` Use standard database-agnostic SQL in \`\`\`sql.${avoid} Never lead with a fence.`;
+    } else {
+      const db = resolution.effectiveDatabase ?? fallbackSettingsDb;
+      const fenceDb = databaseLanguageFenceTag(db);
+      fenceTag = db ? fenceDb : "sql";
+      dbRule = db
+        ? ` Say "${db}" or "in ${db}" only in the first spoken sentence (once total for the whole answer — never again after the fence or in version asides). Query in \`\`\`${fenceDb} with ${db} dialect; fence comments describe the example only, not the product name. Never lead with a fence. Unless the question names another database.`
+        : "";
+    }
+
     return `DIRECT-ANSWER ILLUSTRATIVE EXAMPLE (THIS-TURN — REQUIRED, outside spoken length):
 - FIRST: complete spoken answer only, inside THIS-TURN ANSWER LENGTH (spoken words).
 - THEN: you MUST output exactly ONE SQL fence. Skipping the fence fails this turn. Finish the query and close the fence.

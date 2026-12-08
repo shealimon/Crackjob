@@ -2,6 +2,8 @@
 
 Windows-first Tauri 2 overlay for screen-based technical interviews.
 
+For production Windows builds, see [code signing, release and verification](../docs/WINDOWS_CODE_SIGNING.md).
+
 ## Run
 
 Website API (default): `http://localhost:43123`

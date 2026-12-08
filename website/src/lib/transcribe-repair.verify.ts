@@ -1,7 +1,7 @@
 /**
  * Run: npx tsx src/lib/transcribe-repair.verify.ts
  */
-import { repairInterviewHomophones } from "./transcribe";
+import { formatInterviewTechNames, polishTranscript, repairInterviewHomophones } from "./stt-polish";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -42,5 +42,41 @@ assert(
   "ordinary words stay ordinary",
 );
 assert(repairInterviewHomophones("I was awake early.") === "I was awake early.", "awake alone is not await");
+
+assert(
+  polishTranscript("Can you explain how async and await work in C sharp dot net?") ===
+    "Can you explain how async and await work in C# .NET?",
+  "C sharp / dot net become C# .NET",
+);
+assert(
+  formatInterviewTechNames("How does dependency injection work in ASP dot net core?") ===
+    "How does dependency injection work in ASP.NET Core?",
+  "ASP dot net core becomes ASP.NET Core",
+);
+assert(
+  formatInterviewTechNames("Explain the difference between is and double equals in Python.") ===
+    "Explain the difference between is and double equals in Python.",
+  "naming the double equals operator stays natural language",
+);
+assert(
+  formatInterviewTechNames("Explain the difference between greater than and less than.") ===
+    "Explain the difference between greater than and less than.",
+  "naming comparison operators stays natural language",
+);
+assert(
+  formatInterviewTechNames("Use double equals to compare the values.") ===
+    "Use == to compare the values.",
+  "code-use double equals becomes ==",
+);
+assert(
+  formatInterviewTechNames("Select rows where salary is greater than 50000.") ===
+    "Select rows where salary is > 50000.",
+  "code-use greater than becomes >",
+);
+assert(
+  polishTranscript("Write a Node js function that uses employee underscore id.") ===
+    "Write a Node.js function that uses employee_id.",
+  "Node.js and underscore identifiers",
+);
 
 console.log("transcribe-repair.verify: all checks passed");

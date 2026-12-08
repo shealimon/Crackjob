@@ -465,6 +465,37 @@ export async function transcribeAudio(
   return { text, durationSec: body.durationSec ?? 0 };
 }
 
+/** Short-lived Deepgram token for the live caption socket. The API key stays on the server. */
+export async function fetchDeepgramGrant(
+  prefs: Prefs,
+  language?: string,
+): Promise<{ accessToken: string; url: string; expiresIn: number }> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (prefs.token) headers.Authorization = `Bearer ${prefs.token}`;
+  const res = await fetch(`${apiBase(prefs)}/api/ai/transcribe/grant`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      language: language || prefs.meetingAudioLanguage || "english",
+    }),
+  });
+  const body = await parseJson<{
+    accessToken?: string;
+    url?: string;
+    expiresIn?: number;
+    error?: string;
+  }>(res);
+  if (!res.ok || !body.accessToken || !body.url) {
+    const routeHint = devApiRouteMissingMessage(res.status, "Live transcription");
+    throw new ApiError(routeHint || body.error || "Could not start live transcription", res.status);
+  }
+  return {
+    accessToken: body.accessToken,
+    url: body.url,
+    expiresIn: body.expiresIn ?? 600,
+  };
+}
+
 export async function parseResumeUpload(
   prefs: Prefs,
   file: File,

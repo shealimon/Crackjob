@@ -13,7 +13,7 @@ import {
   OUTPUT_LANGUAGE_ALIASES,
   OUTPUT_LANGUAGES,
 } from "./constants";
-import type { AudioChunk, AudioStatus, Prefs, StealthStatus } from "./types";
+import type { AudioChunk, AudioStatus, LivePcm, Prefs, StealthStatus } from "./types";
 import type { InterviewModeId } from "./constants";
 
 function normalizeMeetingAudioLanguage(value?: string | null) {
@@ -74,6 +74,8 @@ export function normalizePrefs(prefs: Prefs): Prefs {
     companyType: normalizeCompanyType(prefs.companyType),
     meetingAudioLanguage: normalizeMeetingAudioLanguage(prefs.meetingAudioLanguage),
     multipleScreenshotMode: Boolean(prefs.multipleScreenshotMode),
+    // Missing in older prefs files → false (Auto Answer is strictly opt-in).
+    autoAnswer: Boolean(prefs.autoAnswer),
     overlayOpacity: prefs.overlayOpacity ?? 0.75,
     clickThrough: true,
     resumeText: prefs.resumeText || "",
@@ -170,6 +172,11 @@ export async function forceTakeAudioChunk(minMs = 200) {
 
 export async function discardAudioChunk(minMs = 2500) {
   return invoke<void>("discard_audio_chunk", { minMs });
+}
+
+/** New 16 kHz mono PCM since the last pull, including silence. */
+export async function pullLivePcm() {
+  return invoke<LivePcm | null>("pull_live_pcm");
 }
 
 export async function setToolbarWindowExpanded(

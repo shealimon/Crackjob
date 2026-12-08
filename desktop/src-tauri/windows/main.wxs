@@ -39,18 +39,10 @@
         <!-- Property to forward cli args to the launched app to not lose those of the pre-update instance -->
         <Property Id="LAUNCHAPPARGS" Secure="yes" />
 
-        <!-- Detect any previous version, but do NOT run RemoveExistingProducts.
-             Uninstall happens in the UI sequence (quiet-upgrade fragment) so the
-             execute phase is always a normal first-time copy. That avoids the
-             "Removing..." + "Another installation is in progress" MSI 1500/1618 dialog. -->
-        <Upgrade Id="{{upgrade_code}}">
-            <UpgradeVersion
-                Minimum="0.0.0.0"
-                IncludeMinimum="yes"
-                OnlyDetect="yes"
-                Property="WIX_UPGRADE_DETECTED"
-                MigrateFeatures="no" />
-        </Upgrade>
+        <!-- Also replace the old unsigned product on passive/quiet installs, which have
+             no UI sequence. Use the same upgrade family and MSI's rollback transaction. -->
+        <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                      DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
 
         <InstallExecuteSequence>
             <RemoveShortcuts>Installed AND NOT UPGRADINGPRODUCTCODE</RemoveShortcuts>

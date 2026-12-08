@@ -118,6 +118,48 @@ export function isIncompleteComparisonEnum(text: string): boolean {
   return (trimmed.match(/,/g) || []).length >= 2;
 }
 
+const NUMERIC_COMPARATOR_TAIL =
+  /\b(?:greater|less|more)\s+than\s+\d+\s*$|\b(?:at least|at most)\s+\d+\s*$/i;
+
+/** "…between 40000" with no upper bound yet — "and 70000" still in flight. */
+export function isIncompleteBetweenRange(text: string): boolean {
+  const trimmed = text.trim().replace(/[?.!,;:]+$/g, "");
+  if (!/\bbetween\b/i.test(trimmed)) return false;
+  if (/\band\s+\d+/i.test(trimmed)) return false;
+  return /\bbetween\s+\d+\s*$/i.test(trimmed);
+}
+
+/** Comparator with no threshold yet — "…salary is greater than" mid-utterance. */
+export function isDanglingComparatorPhrase(text: string): boolean {
+  const trimmed = text.trim().replace(/[?.!,;:]+$/g, "");
+  return (
+    /\b(?:greater|less|more)\s+than\s*$/i.test(trimmed) ||
+    /\b(?:at least|at most)\s*$/i.test(trimmed)
+  );
+}
+
+/**
+ * Comparator plus a short trailing numeral — STT often latches "50" before "000"
+ * lands ("salary greater than 50000"). Treat as still in flight until digits settle.
+ */
+export function isIncompleteNumericComparator(text: string): boolean {
+  const trimmed = text.trim().replace(/[?.!,;:]+$/g, "");
+  if (!NUMERIC_COMPARATOR_TAIL.test(trimmed)) return false;
+  const digits = trimmed.match(/\b(\d+)\s*$/);
+  if (!digits) return false;
+  const n = digits[1];
+  if (n.length <= 2) return true;
+  if (
+    /\b(?:salary|salaries|compensation|\bctc\b|package|pay|income|wage|earning)\b/i.test(
+      trimmed,
+    ) &&
+    n.length < 5
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /** STT stopped before "…first and then write the code" (common with TTS / NaturalReader). */
 export function isIncompleteCodingPrompt(text: string): boolean {
   const trimmed = text.trim();
@@ -139,10 +181,21 @@ export function isTruncatedQuestion(text: string): boolean {
     return true;
   }
   if (TRUNCATED_TAIL.test(trimmed)) return true;
+  // "…your role, and what" — the next clause ("problems…") has not arrived.
+  if (/\b(and|or|but)\s+(what|how|why|which|who|where|when)\s*$/i.test(trimmed)) return true;
   if (isIncompleteDifferenceQuestion(trimmed)) return true;
   if (isIncompleteComparisonEnum(trimmed)) return true;
   if (isIncompleteCodingPrompt(trimmed)) return true;
-  if (/\b(the|a|an|of|in|on|to|for|and|or|with|from|is|are|your|this|between|and|be)\s*$/i.test(trimmed)) {
+  if (isIncompleteNumericComparator(trimmed)) return true;
+  if (isDanglingComparatorPhrase(trimmed)) return true;
+  if (isIncompleteBetweenRange(trimmed)) return true;
+  // A question cannot end on a hanging function word ("…salary without", "…greater than").
+  // This is one grammar rule for every ask — not a per-question exception.
+  if (
+    /\b(?:without|using|within|via|across|into|onto|during|per|following|including|excluding|unlike|despite|toward|towards|upon|the|a|an|of|in|on|to|for|and|or|with|from|is|are|your|this|between|be|than)\s*$/i.test(
+      trimmed,
+    )
+  ) {
     return true;
   }
   return false;
@@ -263,6 +316,21 @@ export function isWhisperHallucination(text: string) {
 
 /** True when `next` is a longer completion of `previous` (same ask, more words). */
 export function isQuestionExtension(previous: string, next: string) {
+  const prevRaw = previous.trim().replace(/[?.!,;:]+$/g, "");
+  const nextRaw = next.trim().replace(/[?.!,;:]+$/g, "");
+  const compRe = /^(.+\b(?:greater|less|more)\s+than\s+)(\d+)$/i;
+  const prevNum = prevRaw.match(compRe);
+  const nextNum = nextRaw.match(compRe);
+  if (
+    prevNum &&
+    nextNum &&
+    prevNum[1].toLowerCase() === nextNum[1].toLowerCase() &&
+    nextNum[2].startsWith(prevNum[2]) &&
+    nextNum[2].length > prevNum[2].length
+  ) {
+    return true;
+  }
+
   const left = normalizeUtterance(previous).replace(/[?.!,;:]+$/g, "");
   const right = normalizeUtterance(next).replace(/[?.!,;:]+$/g, "");
   if (!left || !right || right.length <= left.length + 3) return false;
@@ -372,6 +440,7 @@ export function isUtteranceContinuation(previous: string, next: string) {
   const rightRaw = next.trim();
   if (!leftRaw) return true;
   if (!rightRaw) return false;
+  if (isDanglingComparatorPhrase(leftRaw) && /^\d/.test(rightRaw)) return true;
   if (isSplitQuestionTail(rightRaw)) return true;
   if (isBareInterviewerAck(leftRaw) && (isConstraintAnswerTail(rightRaw) || looksLikeInterviewerConstraintSpeech(rightRaw))) {
     return true;
@@ -416,32 +485,292 @@ export function isUtteranceContinuation(previous: string, next: string) {
   return true;
 }
 
+function sttTokens(text: string): string[] {
+  return text.trim().split(/\s+/).filter(Boolean);
+}
+
+function sttTokenKey(word: string): string {
+  return word
+    .toLowerCase()
+    .replace(/(\d),(?=\d{3}(?:\D|$))/g, "$1")
+    .replace(/^["“‘]+|[.?!,;:"”’]+$/g, "");
+}
+
+// A read is either fully contained in another read, or its beginning overlaps
+// the end of the other read. Match words, not substrings ("5" is not "50").
+function matchedWindow(haystack: string[], needle: string[]): number {
+  for (let start = 0; start < haystack.length; start++) {
+    if (haystack[start] !== needle[0]) continue;
+    let n = 1;
+    while (n < needle.length && haystack[start + n] === needle[n]) n++;
+    if (n === needle.length || start + n === haystack.length) return n;
+  }
+  return 0;
+}
+
+function alignSpeechWindows(left: string, right: string, minOverlap: number): string | null {
+  const leftWords = sttTokens(left);
+  const rightWords = sttTokens(right);
+  const a = leftWords.map(sttTokenKey);
+  const b = rightWords.map(sttTokenKey);
+  if (!a.length || !b.length) return null;
+  const overlap = matchedWindow(a, b);
+  if (overlap === b.length) return a.length === b.length ? right : left;
+  if (matchedWindow(b, a) === a.length) return right;
+  return overlap >= minOverlap ? [...leftWords, ...rightWords.slice(overlap)].join(" ") : null;
+}
+
+function sharedPrefixCount(a: string[], b: string[]): number {
+  let n = 0;
+  const cap = Math.min(a.length, b.length);
+  while (n < cap && sttTokenKey(a[n]) === sttTokenKey(b[n])) n += 1;
+  return n;
+}
+
+/** Prefer a finished range / word over a cut-off or "40070 thousand" mishear. */
+function sttQuality(text: string): number {
+  const t = text.trim();
+  let score = Math.min(t.length, 500);
+  if (/\bbetween\s+[\d,]+\s+and\s+[\d,]+/i.test(t)) score += 1000;
+  if (/\b(?:greater|less|more)\s+than\s+[\d,]{4,}/i.test(t)) score += 200;
+  if (/\bthousand\b/i.test(t)) score -= 400;
+  if (/\boracle\b/i.test(t)) score += 120;
+  if (/\bor\s*[.!]?\s*$/i.test(t) && !/\boracle\b/i.test(t)) score -= 220;
+  return score;
+}
+
+function pickBetterStt(previous: string, next: string): string {
+  const prevScore = sttQuality(previous);
+  const nextScore = sttQuality(next);
+  if (prevScore !== nextScore) return nextScore > prevScore ? next : previous;
+  return next.length >= previous.length ? next : previous;
+}
+
+function joinClauses(head: string, tail: string): string {
+  const left = head.trim();
+  const right = tail.trim();
+  if (!left) return right;
+  if (!right) return left;
+  const ended = /[.?!]$/.test(left);
+  return `${ended ? left : `${left}.`} ${right}`.replace(/\s+/g, " ").trim();
+}
+
+/** Split a follow-on ask ("Write query in Oracle") off the sentence it was pasted onto. */
+function splitExtraClause(text: string): { first: string; rest: string } {
+  const trimmed = text.trim();
+  const punct = trimmed.match(/^([\s\S]*?[.?!])\s+(\S[\s\S]*)$/);
+  if (punct) return { first: punct[1].trim(), rest: punct[2].trim() };
+  const follow = trimmed.match(
+    /^(.*\d[\d,]*)\s+((?:write|can|could|would|please|now|also|then)\b[\s\S]*)$/i,
+  );
+  if (follow && sttTokens(follow[1]).length >= 4) {
+    return { first: follow[1].trim(), rest: follow[2].trim() };
+  }
+  return { first: trimmed, rest: "" };
+}
+
+/**
+ * Live STT re-sends the whole phrase ("…between 40,000 and 70,000" then
+ * "…between 40070 thousand") — not a tail to append. A long shared opener
+ * counts even when both sides already have extra words ("Write query in or").
+ */
+const SHORT_ASK_OPENER = /^(what|what's|whats|how|why|explain|define|tell|describe|compare)\b/i;
+
+export function isSttPhraseRevision(previous: string, next: string): boolean {
+  const a = sttTokens(previous);
+  const b = sttTokens(next);
+  if (a.length < 3 || b.length < 3) return false;
+  const shared = sharedPrefixCount(a, b);
+  if (shared >= 6) return true;
+  if (shared >= 3 && shared >= Math.min(a.length, b.length) - 1) return true;
+  // Short prompts often revise only the last word ("What is Pine?" → "What is Python?").
+  // Without this, reconcile falls through to concatenation and duplicates the ask.
+  if (a.length <= 6 && b.length <= 6 && shared >= 2 && Math.abs(a.length - b.length) <= 1) {
+    return true;
+  }
+  // Competing short asks with different openers ("Why is c" → "What is C#") — keep the newer read.
+  if (
+    a.length <= 5 &&
+    b.length <= 6 &&
+    Math.abs(a.length - b.length) <= 2 &&
+    SHORT_ASK_OPENER.test(a[0] ?? "") &&
+    SHORT_ASK_OPENER.test(b[0] ?? "")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function replaceSuffixRevision(previous: string, next: string): string | null {
+  const prevWords = sttTokens(previous);
+  const nextWords = sttTokens(next);
+  if (nextWords.length < 3 || nextWords.length > 10) return null;
+  for (let i = 0; i <= prevWords.length - 3; i += 1) {
+    const suffix = prevWords.slice(i);
+    if (suffix.length > 10) continue;
+    if (!isSttPhraseRevision(suffix.join(" "), next)) continue;
+    if (sharedPrefixCount(suffix, nextWords) < 3) continue;
+    const head = prevWords.slice(0, i).join(" ");
+    return joinClauses(head, pickBetterStt(suffix.join(" "), next));
+  }
+  return null;
+}
+
+function reconcilePair(previous: string, next: string, depth: number): string {
+  const left = previous.trim();
+  const right = next.trim();
+  if (!left) return right;
+  if (!right) return left;
+  if (depth > 6) return pickBetterStt(left, right);
+
+  const aligned = alignSpeechWindows(left, right, 2);
+  if (aligned !== null) return aligned;
+
+  if (isSttPhraseRevision(left, right)) {
+    const leftParts = splitExtraClause(left);
+    const rightParts = splitExtraClause(right);
+    if (leftParts.rest || rightParts.rest) {
+      // Segment punctuation is not an audio boundary. If only one read has a
+      // break in the shared opener, compare both tails from the same word.
+      const a = sttTokens(left);
+      const b = sttTokens(right);
+      const boundary = Math.min(sttTokens(leftParts.first).length, sttTokens(rightParts.first).length);
+      if (boundary <= sharedPrefixCount(a, b)) {
+        return joinClauses(
+          b.slice(0, boundary).join(" "),
+          reconcilePair(a.slice(boundary).join(" "), b.slice(boundary).join(" "), depth + 1),
+        );
+      }
+      const head = pickBetterStt(leftParts.first, rightParts.first);
+      const tail = reconcilePair(leftParts.rest, rightParts.rest, depth + 1);
+      return joinClauses(head, tail);
+    }
+    return pickBetterStt(left, right);
+  }
+
+  const replaced = replaceSuffixRevision(left, right);
+  if (replaced) return replaced;
+  return mergeUtterance(left, right);
+}
+
+function findRepeatedOpener(words: string[], size: number): number {
+  if (words.length < size * 2) return -1;
+  const head = words.slice(0, size).map(sttTokenKey).join(" ");
+  for (let j = size; j <= words.length - size; j += 1) {
+    const gram = words.slice(j, j + size).map(sttTokenKey).join(" ");
+    if (gram === head) return j;
+  }
+  return -1;
+}
+
+/**
+ * The start of the line was pasted twice ("Retrieve employees … Retrieve employees …").
+ * A second, different question that only shares "what is the difference between" stays.
+ */
+function findRestartedOpener(words: string[]): number {
+  const keys = words.map(sttTokenKey);
+  const max = Math.min(10, Math.floor(keys.length / 2));
+  for (let size = max; size >= 3; size -= 1) {
+    const head = keys.slice(0, size).join("\0");
+    for (let j = size; j <= keys.length - size; j += 1) {
+      if (keys.slice(j, j + size).join("\0") !== head) continue;
+      const leftRest = keys.slice(size, j);
+      const rightRest = keys.slice(j + size);
+      if (leftRest.length === 0) return j;
+      let shared = 0;
+      while (
+        shared < leftRest.length &&
+        shared < rightRest.length &&
+        leftRest[shared] === rightRest[shared]
+      ) {
+        shared += 1;
+      }
+      const sameAsk =
+        shared >= leftRest.length - 1 ||
+        (leftRest.length <= 2 && shared >= leftRest.length);
+      if (sameAsk && keys.length - j >= j - 1) return j;
+    }
+  }
+  return -1;
+}
+
+/** Also catch short competing asks pasted back-to-back ("Why is c What is C#"). */
+function findCompetingShortAsk(words: string[]): number {
+  if (words.length < 6 || words.length > 12) return -1;
+  for (let split = 3; split <= 5 && split <= words.length - 3; split += 1) {
+    const left = words.slice(0, split);
+    const right = words.slice(split);
+    if (right.length > 6) continue;
+    if (!SHORT_ASK_OPENER.test(left[0] ?? "") || !SHORT_ASK_OPENER.test(right[0] ?? "")) continue;
+    if (Math.abs(left.length - right.length) > 2) continue;
+    return split;
+  }
+  return -1;
+}
+
+function collapseShortRevision(words: string[]): string | null {
+  for (let i = 0; i <= words.length - 6; i += 1) {
+    for (let len = 3; len <= 8 && i + len * 2 <= words.length; len += 1) {
+      const left = words.slice(i, i + len);
+      const right = words.slice(i + len, i + len * 2);
+      const shared = sharedPrefixCount(left, right);
+      if (shared < 3 || shared < len - 1) continue;
+      const chosen = sttTokens(pickBetterStt(left.join(" "), right.join(" ")));
+      return [...words.slice(0, i), ...chosen, ...words.slice(i + len * 2)].join(" ");
+    }
+  }
+  return null;
+}
+
+/** Drop a phrase that was pasted twice (restarted STT line, or "in or" + "in Oracle"). */
+export function cleanSttDraft(text: string): string {
+  let current = text.trim().replace(/\s+/g, " ");
+  for (let pass = 0; pass < 6 && current; pass += 1) {
+    const words = sttTokens(current);
+    const looseRestart = findRestartedOpener(words);
+    const restartAt = looseRestart > 0 ? looseRestart : findRepeatedOpener(words, 6);
+    if (restartAt > 0) {
+      current = reconcilePair(
+        words.slice(0, restartAt).join(" "),
+        words.slice(restartAt).join(" "),
+        0,
+      );
+      continue;
+    }
+    const shortAskAt = findCompetingShortAsk(words);
+    if (shortAskAt > 0) {
+      current = reconcilePair(
+        words.slice(0, shortAskAt).join(" "),
+        words.slice(shortAskAt).join(" "),
+        0,
+      );
+      continue;
+    }
+    const shortened = collapseShortRevision(words);
+    if (shortened && shortened !== current) {
+      current = shortened;
+      continue;
+    }
+    break;
+  }
+  return current;
+}
+
+/**
+ * Combine STT fragments without duplicating a restarted phrase.
+ * Falls back to word-overlap merge for genuine continuations.
+ */
+export function reconcileSttFragments(previous: string, next: string): string {
+  return cleanSttDraft(reconcilePair(previous, next, 0));
+}
+
 export function mergeUtterance(previous: string, next: string) {
   const left = previous.trim();
   const right = next.trim();
   if (!left) return right;
   if (!right) return left;
 
-  const leftN = normalizeUtterance(left);
-  const rightN = normalizeUtterance(right);
-  if (rightN.includes(leftN) && right.length >= left.length) return right;
-  if (leftN.includes(rightN) && left.length >= right.length) return left;
-
-  const leftWords = left.split(/\s+/);
-  const rightWords = right.split(/\s+/);
-  let overlap = 0;
-  for (let n = Math.min(6, leftWords.length, rightWords.length); n >= 1; n -= 1) {
-    const a = stripEndingPunctuation(leftWords.slice(-n).join(" ").toLowerCase());
-    const b = stripEndingPunctuation(rightWords.slice(0, n).join(" ").toLowerCase());
-    if (a === b) {
-      overlap = n;
-      break;
-    }
-  }
-  if (overlap > 0) {
-    return [...leftWords, ...rightWords.slice(overlap)].join(" ").trim();
-  }
-  return `${left} ${right}`.trim();
+  return alignSpeechWindows(left, right, 1) ?? `${left} ${right}`;
 }
 
 /**
@@ -457,26 +786,7 @@ export function stitchTailPreview(previous: string, tail: string): string | null
   if (!right) return null;
   if (!left) return right;
 
-  const leftN = normalizeUtterance(left).replace(/[?.!,;:]+$/g, "");
-  const rightN = normalizeUtterance(right).replace(/[?.!,;:]+$/g, "");
-  if (!leftN || !rightN) return null;
-  if (leftN.includes(rightN)) return left;
-  if (rightN.includes(leftN)) return right;
-
-  const leftWords = left.split(/\s+/);
-  const rightWords = right.split(/\s+/);
-  let overlap = 0;
-  const max = Math.min(14, leftWords.length, rightWords.length);
-  for (let n = max; n >= 2; n -= 1) {
-    const a = stripEndingPunctuation(leftWords.slice(-n).join(" ").toLowerCase());
-    const b = stripEndingPunctuation(rightWords.slice(0, n).join(" ").toLowerCase());
-    if (a === b) {
-      overlap = n;
-      break;
-    }
-  }
-  if (overlap < 2) return null;
-  return [...leftWords, ...rightWords.slice(overlap)].join(" ").trim();
+  return alignSpeechWindows(left, right, 2);
 }
 
 const EXPLICIT_FOLLOW_UP =

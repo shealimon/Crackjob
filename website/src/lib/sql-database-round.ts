@@ -53,6 +53,16 @@ function looksLikeNaturalSqlQueryTask(q: string): boolean {
   ) {
     return true;
   }
+  // "You have an orders table. Find customers who…" — no leading Find/Write SQL verb.
+  if (
+    /\btable\b/i.test(q) &&
+    /\b(?:find|retrieve|fetch|get|list|return|show|select)\b/i.test(q) &&
+    /\b(?:employees?|departments?|customers?|orders?|salar(?:y|ies)|records?|rows?|users?|products?|payments?|invoices?)\b/i.test(
+      q,
+    )
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -65,7 +75,14 @@ export function sqlAnswerNeedsQueryFence(question: string): boolean {
   const q = question.trim();
   if (!q) return false;
   if (
-    /\b(?:write|show|give|draft|correct|fix|debug|rewrite|convert)\b[^?]{0,48}\b(?:query|sql|statement)\b/i.test(
+    /\b(?:write|show|give|draft|correct|fix|debug|rewrite|convert|create|implement)\b[^?]{0,48}\b(?:query|sql|statement|stored procedure|trigger|ddl)\b/i.test(
+      q,
+    )
+  ) {
+    return true;
+  }
+  if (
+    /\b(?:migrate|convert|translate|rewrite|port)\b[^?]{0,60}\b(?:mysql|postgres(?:ql)?|sql\s*server|mssql|oracle|sqlite|mariadb|snowflake|bigquery|redshift|t-?sql|pl\/?sql)\b/i.test(
       q,
     )
   ) {
@@ -219,7 +236,15 @@ function hasDatabaseInterviewSignal(q: string): boolean {
     return true;
   }
   if (
-    /\b(?:mysql|mariadb|postgres(?:ql)?|sqlite|oracle|mssql|tsql|pl\/sql|sql\s*server|mongodb|cassandra|dynamodb|snowflake|bigquery|neo4j|clickhouse|cockroach|spanner|firestore|cosmos(?:db)?|influx|duckdb|redshift|foundationdb|scylla|hbase|couchbase|databricks)(?:db)?\b/i.test(
+    /\b(?:mysql|my\s+sequel|mariadb|postgres(?:ql)?|sqlite|sql\s*lite|mssql|t-?sql|transact-?sql|pl\/?sql|pl\/?pgsql|sql\s*server|mongodb|cassandra|dynamodb|snowflake|bigquery|big\s+query|neo4j|clickhouse|cockroach|spanner|firestore|cosmos(?:db)?|influx|duckdb|redshift|foundationdb|scylla|hbase|couchbase|databricks)(?:db)?\b/i.test(
+      q,
+    )
+  ) {
+    return true;
+  }
+  if (
+    /\boracle\b/i.test(q) &&
+    !/\b(?:work(?:ed|ing)?\s+(?:at|for)|join(?:ed|ing)?|interview(?:ed|ing)?\s+(?:at|with|for)|company|employer)\s+oracle\b/i.test(
       q,
     )
   ) {

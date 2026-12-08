@@ -4,13 +4,15 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  statSync,
+  renameSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { signMsi } from "./sign-msi.mjs";
+import { createHash, randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(desktopRoot, "..");
@@ -55,98 +57,72 @@ function syncWebsiteDownloadFilename(version) {
     );
   }
   const next = content.replace(WINDOWS_DOWNLOAD_FILENAME_RE, expectedLine);
-  writeFileSync(websiteConstantsPath, next);
+  const tmp = `${websiteConstantsPath}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(tmp, next);
+    renameSync(tmp, websiteConstantsPath);
+  } finally { rmSync(tmp, { force: true }); }
   console.log(
     `Website download filename: ${current[1]} → ${filename}`,
   );
 }
 
-function candidateMsiDirs() {
-  const dirs = [];
-  if (process.env.CARGO_TARGET_DIR) {
-    dirs.push(path.join(process.env.CARGO_TARGET_DIR, "release", "bundle", "msi"));
-  }
-  dirs.push(outDir);
-  return dirs;
+function sha256(file) {
+  return createHash("sha256").update(readFileSync(file)).digest("hex").toUpperCase();
 }
 
-function findBuiltMsi(version) {
-  const preferred = [];
-  const fallback = [];
-
-  for (const dir of candidateMsiDirs()) {
-    if (!existsSync(dir)) continue;
-    for (const name of readdirSync(dir)) {
-      if (!name.toLowerCase().endsWith(".msi")) continue;
-      const full = path.join(dir, name);
-      if (name === msiReleaseName(version) || name.includes(version)) {
-        preferred.push(full);
-      } else {
-        fallback.push(full);
-      }
-    }
-  }
-
-  const pool = preferred.length > 0 ? preferred : fallback;
-  if (pool.length === 0) {
-    throw new Error("No MSI found under release/bundle/msi after build");
-  }
-
-  pool.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
-  return pool[0];
+function promote(source, dest, expectedHash) {
+  const temp = `${dest}.${randomUUID()}.tmp`;
+  try {
+    copyFileSync(source, temp);
+    if (sha256(temp) !== expectedHash) throw new Error("MSI changed during publication.");
+    renameSync(temp, dest);
+  } finally { rmSync(temp, { force: true }); }
 }
 
 const tauriConf = JSON.parse(readFileSync(tauriConfPath, "utf8"));
 const version = tauriConf.version;
 const releaseName = msiReleaseName(version);
-const sourceMsi = findBuiltMsi(version);
+const receipt = process.argv[2];
+if (!receipt || !existsSync(receipt)) throw new Error("No verified MSI receipt from this build.");
+const { path: sourceMsi, sha256: expectedHash } = JSON.parse(readFileSync(receipt, "utf8"));
+if (!path.isAbsolute(sourceMsi) || path.extname(sourceMsi).toLowerCase() !== ".msi" || sha256(sourceMsi) !== expectedHash) {
+  throw new Error("MSI does not match the signing receipt.");
+}
 
 mkdirSync(outDir, { recursive: true });
 const destMsi = path.join(outDir, releaseName);
+const signedDir = path.resolve(outDir, "../signed", version);
+mkdirSync(signedDir, { recursive: true });
+const hostTemp = path.join(signedDir, `${randomUUID()}.tmp`);
+try {
+  const verification = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-File",
+    path.join(repoRoot, "scripts/sign-windows.ps1"), "-VerifyOnly", "-Path", sourceMsi,
+    "-ExportServiceHost", hostTemp], { stdio: "inherit" });
+  if (verification.status !== 0) throw new Error("Release MSI or its payload failed verification.");
+  renameSync(hostTemp, path.join(signedDir, `${tauriConf.mainBinaryName}.exe`));
+} finally { rmSync(hostTemp, { force: true }); }
 
 if (path.resolve(sourceMsi) !== path.resolve(destMsi)) {
-  copyFileSync(sourceMsi, destMsi);
+  promote(sourceMsi, destMsi, expectedHash);
 }
-
-// Drop Tauri's default MSI filename; keep only CrackJobSetup-x64-{version}.msi
-for (const name of readdirSync(outDir)) {
-  if (!name.toLowerCase().endsWith(".msi")) continue;
-  if (name === releaseName) continue;
-  if (
-    name.includes(version) ||
-    /^Host Process for (Windows|Crackjob) Services_/i.test(name)
-  ) {
-    try {
-      unlinkSync(path.join(outDir, name));
-    } catch {
-      // Ignore if locked.
-    }
-  }
-}
-
-signMsi(destMsi);
 
 mkdirSync(downloadsDir, { recursive: true });
 const downloadMsi = path.join(downloadsDir, releaseName);
-copyFileSync(destMsi, downloadMsi);
+promote(destMsi, downloadMsi, expectedHash);
+syncWebsiteDownloadFilename(version);
 
 for (const name of readdirSync(downloadsDir)) {
   if (!name.toLowerCase().endsWith(".msi")) continue;
   if (name === releaseName) continue;
   if (
-    name.includes(version) ||
+    /^Host Process for (Windows|Crackjob) Services_/i.test(name) ||
     /^Crackjob-Setup-/i.test(name) ||
     /^CrackJobSetup-/i.test(name)
   ) {
-    try {
-      unlinkSync(path.join(downloadsDir, name));
-    } catch {
-      // Ignore.
-    }
+    unlinkSync(path.join(downloadsDir, name));
   }
 }
-
-syncWebsiteDownloadFilename(version);
 
 console.log(`MSI released as: ${destMsi}`);
 console.log(`Website download: ${downloadMsi}`);

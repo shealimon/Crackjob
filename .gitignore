@@ -5,6 +5,18 @@ node_modules/
 .env
 .env.*
 !.env.example
+*.pfx
+*.p12
+*.pvk
+*.pem
+*.key
+*.cer
+*.crt
+*.p7b
+*.p7c
+*.snk
+*.signing.local.*
+.signing/
 
 # Build outputs
 dist/
@@ -42,3 +54,9 @@ next-env.d.ts
 
 # Cursor local
 .cursor/projects/
+
+# STT accuracy benchmark artifacts (regenerated locally)
+website/benchmarks/stt-accuracy/.cache/
+website/benchmarks/stt-accuracy/results/
+website/benchmarks/stt-accuracy/user-audio/*
+!website/benchmarks/stt-accuracy/user-audio/.gitkeep
