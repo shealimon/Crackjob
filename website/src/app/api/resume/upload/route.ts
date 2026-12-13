@@ -5,12 +5,15 @@ import { prisma } from "@/lib/prisma";
 import {
   isSupportedResumeFilename,
   parseResumeFile,
+  unsupportedResumeTypeMessage,
 } from "@/lib/resume-parse";
 import { MAX_RESUME_BYTES } from "@/lib/request-limits";
 import {
   removeResumeObject,
   uploadResumeObject,
 } from "@/lib/supabase/admin";
+
+export const runtime = "nodejs";
 
 export function OPTIONS() {
   return optionsCors();
@@ -34,17 +37,11 @@ export async function POST(request: Request) {
 
   const filename = entry.name?.trim() || "resume.pdf";
   if (!isSupportedResumeFilename(filename)) {
-    return json(
-      {
-        error:
-          "Unsupported file type. Upload PDF, DOC, DOCX, TXT, MD, or RTF.",
-      },
-      { status: 400 },
-    );
+    return json({ error: unsupportedResumeTypeMessage() }, { status: 400 });
   }
 
   if (entry.size > MAX_RESUME_BYTES) {
-    return json({ error: "Resume file is too large (max 8 MB)." }, { status: 413 });
+    return json({ error: "This file is too large (max 8 MB)." }, { status: 413 });
   }
 
   try {
@@ -107,7 +104,10 @@ export async function POST(request: Request) {
     return json({
       profile: toPublicProfile(profile),
       truncated: parsed.truncated,
+      warning: parsed.warning,
       charCount: parsed.text.length,
+      pages: parsed.pages,
+      method: parsed.method,
     });
   } catch (error) {
     const message =

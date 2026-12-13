@@ -2,6 +2,7 @@
  * Follow-up / conversation-context gates for screenshot → audio turns.
  * Run: npx tsx src/lib/interviewSpeech.verify.ts
  */
+import { createDraftRefs, ingestSpeechDraft } from "./utteranceDraft";
 import {
   isBareInterviewerAck,
   isCompleteSpokenQuestion,
@@ -451,5 +452,50 @@ const breakCtx = buildThreadConversationContext([
 ]);
 assert(breakCtx && (breakCtx.match(/^Q:/gm) ?? []).length === 2, "topic break stops walk before cap");
 assert(breakCtx && !breakCtx.includes("Tell me about yourself"), "broken topic excluded");
+
+const POLY_HEAD = "What is polymorphism";
+const POLY_TAIL = "and how is it implemented in Python";
+const POLY_FULL = "What is polymorphism, and how is it implemented in Python";
+assert(
+  cleanSttDraft(POLY_FULL) === POLY_FULL,
+  "compound what-is / and-how question is not split into the second clause",
+);
+assert(
+  reconcileSttFragments(POLY_HEAD, POLY_TAIL).toLowerCase().includes("polymorphism") &&
+    reconcileSttFragments(POLY_HEAD, POLY_TAIL).toLowerCase().includes("implemented in python"),
+  "pause before and-how merges both clauses",
+);
+const pastedShort = cleanSttDraft("Why is c What is C#?");
+assert(
+  !/why is c what is/i.test(pastedShort),
+  "two pasted short asks still collapse",
+);
+{
+  const seen: string[] = [];
+  const refs = createDraftRefs();
+  const sink = {
+    onUtterance: (text: string) => seen.push(text),
+    onLiveQuestion: (text: string) => seen.push(text),
+  };
+  ingestSpeechDraft(refs, sink, POLY_HEAD, 1_000, "full", 0);
+  ingestSpeechDraft(refs, sink, POLY_TAIL, 2_000, "tail", 0);
+  ingestSpeechDraft(refs, sink, POLY_TAIL, 3_000, "full", 0);
+  assert(
+    refs.sentence.current.toLowerCase().includes("polymorphism") &&
+      refs.sentence.current.toLowerCase().includes("implemented in python"),
+    "vad tail does not replace the question head",
+  );
+  assert(
+    (refs.sentence.current.match(/implemented in python/gi) || []).length === 1,
+    "and-how clause is not appended twice",
+  );
+  const replaced = createDraftRefs();
+  ingestSpeechDraft(replaced, sink, POLY_FULL, 1_000, "full", 0);
+  assert(
+    replaced.sentence.current.toLowerCase().includes("polymorphism") &&
+      replaced.sentence.current.toLowerCase().includes("how is it implemented"),
+    "one-shot transcript keeps the whole polymorphism question",
+  );
+}
 
 console.log("interviewSpeech.verify: all checks passed");

@@ -45,6 +45,24 @@ export const PROFILE_SELECT = {
   resumeMimeType: true,
 } as const;
 
+/** Dashboard shell — same fields as {@link PROFILE_SELECT} without the resume body. */
+export const PROFILE_SHELL_SELECT = {
+  firstName: true,
+  lastName: true,
+  countryCode: true,
+  mobileNo: true,
+  jobRole: true,
+  currentCompany: true,
+  yearsOfExperience: true,
+  linkedinUrl: true,
+  currentLocation: true,
+  preferredLocations: true,
+  preferredStack: true,
+  resumeFileName: true,
+  resumeFilePath: true,
+  resumeMimeType: true,
+} as const;
+
 export type ProfileRow = {
   firstName: string | null;
   lastName: string | null;
@@ -79,7 +97,7 @@ export type PublicProfile = {
   hasResume: boolean;
 };
 
-export function toPublicProfile(profile: ProfileRow | null): PublicProfile {
+export function toPublicProfile(profile: Partial<ProfileRow> | null): PublicProfile {
   if (!profile) {
     return {
       firstName: null,
@@ -98,19 +116,23 @@ export function toPublicProfile(profile: ProfileRow | null): PublicProfile {
     };
   }
   return {
-    firstName: profile.firstName,
-    lastName: profile.lastName,
+    firstName: profile.firstName ?? null,
+    lastName: profile.lastName ?? null,
     countryCode: profile.countryCode?.trim() || DEFAULT_COUNTRY_CODE,
-    mobileNo: profile.mobileNo,
-    jobRole: profile.jobRole,
-    currentCompany: profile.currentCompany,
-    yearsOfExperience: profile.yearsOfExperience,
-    linkedinUrl: profile.linkedinUrl,
-    currentLocation: profile.currentLocation,
-    preferredLocations: profile.preferredLocations,
-    preferredStack: profile.preferredStack,
-    resumeFileName: profile.resumeFileName,
-    hasResume: Boolean(profile.resumeText?.trim() || profile.resumeFilePath),
+    mobileNo: profile.mobileNo ?? null,
+    jobRole: profile.jobRole ?? null,
+    currentCompany: profile.currentCompany ?? null,
+    yearsOfExperience: profile.yearsOfExperience ?? null,
+    linkedinUrl: profile.linkedinUrl ?? null,
+    currentLocation: profile.currentLocation ?? null,
+    preferredLocations: profile.preferredLocations ?? null,
+    preferredStack: profile.preferredStack ?? null,
+    resumeFileName: profile.resumeFileName ?? null,
+    hasResume: Boolean(
+      profile.resumeText?.trim() ||
+        profile.resumeFilePath?.trim() ||
+        profile.resumeFileName?.trim(),
+    ),
   };
 }
 

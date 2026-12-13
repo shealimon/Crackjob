@@ -133,7 +133,20 @@ export function ingestSpeechDraft(
   // non-overlapping window on the end (that duplicates the ask).
   if (mode === "tail") {
     const prev = refs.sentence.current;
+    // "and how is it implemented in Python" before the head arrives — hold it.
+    if (isSplitQuestionTail(trimmed) && !prev) {
+      refs.orphanTail.current = trimmed;
+      refs.lastChunkAt.current = speechAt;
+      return;
+    }
     const stitched = prev ? stitchTailPreview(prev, trimmed) : trimmed;
+    // A pause-split "and …" preview does not overlap the head. Keep the head.
+    if (prev && isSplitQuestionTail(trimmed) && !stitched) {
+      refs.orphanTail.current = trimmed;
+      refs.lastChunkAt.current = speechAt;
+      publishUtterance(refs, sink, prev, originGen);
+      return;
+    }
     refs.draftFromTail.current = true;
     refs.lastChunkAt.current = speechAt;
     if (!stitched) {
@@ -162,7 +175,13 @@ export function ingestSpeechDraft(
   }
 
   if (refs.orphanTail.current && !isSplitQuestionTail(trimmed)) {
-    trimmed = mergeUtterance(trimmed, refs.orphanTail.current);
+    const orphanKey = normalizeUtterance(refs.orphanTail.current);
+    const nextKey = normalizeUtterance(trimmed);
+    // The new read may already be the whole question ("What is polymorphism,
+    // and how…"). Appending the held tail again would repeat the second clause.
+    if (orphanKey && !nextKey.includes(orphanKey.slice(0, 24))) {
+      trimmed = mergeUtterance(trimmed, refs.orphanTail.current);
+    }
     refs.orphanTail.current = "";
   }
 
@@ -200,14 +219,25 @@ export function ingestSpeechDraft(
   // answer (new capture, interviewer started again) is shown in full.
   if (isLeftoverOfAnswered(refs, trimmed, originGen)) return;
 
+  // The second VAD clip ("and how…") is the rest of the question already on
+  // screen. Drop a held copy of that same tail so it is not appended twice.
+  if (prevSentence && isSplitQuestionTail(trimmed)) {
+    refs.orphanTail.current = "";
+  }
+
   // Tail previews can be longer than the real question (two windows pasted
   // together) or only the ending. The full-clip read replaces that draft
-  // so the answer follows the whole utterance.
+  // so the answer follows the whole utterance — except a pause-split tail,
+  // which must extend the head ("What is polymorphism" + "and how…").
   if (refs.draftFromTail.current) {
     refs.draftFromTail.current = false;
-    refs.sentence.current = trimmed;
+    const kept =
+      prevSentence && isSplitQuestionTail(trimmed)
+        ? reconcileSttFragments(prevSentence, trimmed)
+        : trimmed;
+    refs.sentence.current = kept;
     refs.lastChunkAt.current = speechAt;
-    publishUtterance(refs, sink, trimmed, originGen);
+    publishUtterance(refs, sink, kept, originGen);
     return;
   }
 

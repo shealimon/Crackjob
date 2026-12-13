@@ -80,5 +80,6 @@ export async function PATCH(request: Request) {
     resumeFileName: profile.resumeFileName,
     hasResume: Boolean(resumeText || profile.resumeFilePath),
     charCount: resumeText.length,
+    truncated: body.data.text.trim().length > RESUME_TEXT_MAX,
   });
 }

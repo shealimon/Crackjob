@@ -34,4 +34,6 @@ commands.allow = [
   "append_interview_entry",
   "mark_interview_synced",
   "list_unsynced_interview_entries",
+  "prepare_file_dialog",
+  "finish_file_dialog",
 ]

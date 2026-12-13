@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { emit } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow, Window } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AudioIndicator } from "../components/AudioIndicator";
 import { AudioPlayPauseButton } from "../components/AudioPlayPauseButton";
@@ -12,7 +12,7 @@ import { SettingsPanel } from "../components/SettingsPanel";
 import { useInterviewSession } from "../hooks/useInterviewSession";
 import { useScreenshotFlash } from "../hooks/useScreenshotFlash";
 import { useWindowHotkeys } from "../hooks/useWindowHotkeys";
-import { setToolbarWindowExpanded, hideOverlay } from "../lib/tauri";
+import { finishFileDialog, hideOverlay, prepareFileDialog, setToolbarWindowExpanded } from "../lib/tauri";
 
 function SparkleIcon() {
   return (
@@ -90,19 +90,20 @@ export function MainApp() {
       settingsCloseTimerRef.current = null;
       if (fileDialogOpenRef.current) return;
       setSettingsOpen(false);
-    }, 120);
+    }, 280);
   }, [cancelCloseSettings]);
 
   const beginFileDialog = useCallback(async () => {
     fileDialogOpenRef.current = true;
     cancelCloseSettings();
-    // Always-on-top covers the native picker unless we drop it for the dialog.
-    await getCurrentWindow().setAlwaysOnTop(false).catch(() => undefined);
+    // Toolbar and output are both always-on-top. Dropping only this window
+    // leaves the picker sandwiched between them.
+    await prepareFileDialog().catch(() => undefined);
   }, [cancelCloseSettings]);
 
   const endFileDialog = useCallback(async () => {
     fileDialogOpenRef.current = false;
-    await getCurrentWindow().setAlwaysOnTop(true).catch(() => undefined);
+    await finishFileDialog().catch(() => undefined);
     await getCurrentWindow().setFocus().catch(() => undefined);
   }, []);
 
@@ -285,20 +286,36 @@ export function MainApp() {
     if (!settingsOpen || !gearRef.current) return;
 
     const updatePosition = () => {
-      const gear = gearRef.current?.getBoundingClientRect();
-      const popup = popupRef.current?.getBoundingClientRect();
-      if (!gear) return;
-
-      const popupWidth = popup?.width ?? 320;
-      const left = Math.min(
-        Math.max(gear.right - popupWidth, 12),
-        window.innerWidth - popupWidth - 12,
-      );
-
-      setPopupStyle({
-        top: gear.bottom + 10,
-        left,
-      });
+      const toolbarWidth =
+        lastToolbarWidthRef.current ||
+        Math.ceil((toolbarRef.current?.getBoundingClientRect().width ?? 0) + 16);
+      const win = getCurrentWindow();
+      void Window.getByLabel("overlay")
+        .then(async (overlay) => {
+          if (!overlay) throw new Error("overlay missing");
+          const [overlayPos, overlaySize, inner, scale] = await Promise.all([
+            overlay.outerPosition(),
+            overlay.outerSize(),
+            win.innerPosition(),
+            win.scaleFactor(),
+          ]);
+          const factor = scale || 1;
+          // Match the visible answer card (8px below the overlay window, 12px above its bottom).
+          const top = Math.max(0, (overlayPos.y - inner.y) / factor + 8);
+          const height = Math.max(160, overlaySize.height / factor - 20);
+          setPopupStyle({
+            top,
+            left: toolbarWidth + 12,
+            height,
+          });
+        })
+        .catch(() => {
+          setPopupStyle({
+            top: 64,
+            left: toolbarWidth + 12,
+            height: "calc(100vh - 64px)",
+          });
+        });
     };
 
     updatePosition();
@@ -308,9 +325,8 @@ export function MainApp() {
   useEffect(() => {
     if (settingsOpen) return;
     if (!fileDialogOpenRef.current) return;
-    fileDialogOpenRef.current = false;
-    void getCurrentWindow().setAlwaysOnTop(true).catch(() => undefined);
-  }, [settingsOpen]);
+    void endFileDialog();
+  }, [settingsOpen, endFileDialog]);
 
   useEffect(() => {
     if (!settingsOpen) return;

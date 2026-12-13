@@ -1,7 +1,7 @@
 :root {
-  --ic-bg: rgba(24, 20, 16, 0.78);
-  --ic-bg-solid: #1c1814;
-  --ic-panel: rgba(32, 27, 22, 0.88);
+  --ic-bg: rgba(18, 18, 20, 0.42);
+  --ic-bg-solid: rgba(18, 18, 20, 0.55);
+  --ic-panel: rgba(255, 255, 255, 0.1);
   --ic-gold: #d4af37;
   --ic-gold-soft: #c9a961;
   --ic-gold-btn: #b8924a;
@@ -11,8 +11,8 @@
   --ic-accent-hover: #b8895c;
   --ic-on-accent: #0b0705;
   --ic-chocolate: #3d2314;
-  --ic-chocolate-glass: rgba(92, 52, 30, 0.78);
-  --ic-chocolate-glass-hover: rgba(110, 62, 36, 0.88);
+  --ic-chocolate-glass: rgba(255, 255, 255, 0.14);
+  --ic-chocolate-glass-hover: rgba(255, 255, 255, 0.24);
   --ic-text: #f3ece2;
   --ic-muted: #b7aea3;
   --ic-line: rgba(255, 255, 255, 0.08);
@@ -113,23 +113,8 @@ html.stealth-local-cursor * {
   padding: 0;
   overflow: hidden;
   color: #ffffff;
-  /*
-   * Frosted glass look (lighter fill + sheen). Host stays opaque —
-   * real window transparency / A:0 breaks screenshare exclusion.
-   * No border-radius: DWM/CSS curves leave black host corners.
-   */
-  background:
-    linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 28%, rgba(255, 255, 255, 0.02) 55%, rgba(255, 255, 255, 0.08) 100%),
-    radial-gradient(ellipse 95% 75% at 8% -5%, rgba(210, 150, 95, 0.55) 0%, transparent 55%),
-    radial-gradient(ellipse 85% 60% at 100% 105%, rgba(180, 130, 70, 0.35) 0%, transparent 50%),
-    linear-gradient(168deg, rgba(72, 50, 36, 0.97) 0%, rgba(42, 28, 20, 0.98) 48%, rgba(54, 36, 26, 0.97) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.28) inset,
-    0 -20px 40px rgba(255, 255, 255, 0.04) inset,
-    0 0 0 1px rgba(154, 107, 69, 0.12) inset;
-  backdrop-filter: blur(40px) saturate(1.4);
-  -webkit-backdrop-filter: blur(40px) saturate(1.4);
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   font-family: "DM Sans", "Segoe UI", system-ui, sans-serif;
   user-select: none;
   animation: ic-login-enter 0.4s ease-out both;
@@ -145,11 +130,7 @@ html.stealth-local-cursor * {
 }
 
 .ic-login-scene {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
+  display: none;
 }
 
 .ic-login-orb {
@@ -165,7 +146,7 @@ html.stealth-local-cursor * {
   height: 260px;
   top: -90px;
   left: -70px;
-  background: radial-gradient(circle, rgba(196, 130, 78, 0.9) 0%, rgba(120, 70, 40, 0.3) 50%, transparent 72%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.08) 48%, transparent 72%);
   animation: ic-login-float-a 9s ease-in-out infinite;
 }
 
@@ -174,7 +155,7 @@ html.stealth-local-cursor * {
   height: 220px;
   right: -80px;
   bottom: -60px;
-  background: radial-gradient(circle, rgba(212, 175, 55, 0.5) 0%, rgba(154, 107, 69, 0.22) 48%, transparent 72%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.06) 50%, transparent 72%);
   animation: ic-login-float-b 11s ease-in-out infinite;
 }
 
@@ -183,7 +164,7 @@ html.stealth-local-cursor * {
   height: 180px;
   left: 55%;
   top: 58%;
-  background: radial-gradient(circle, rgba(110, 62, 36, 0.7) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.22) 0%, transparent 70%);
   animation: ic-login-float-c 13s ease-in-out infinite;
 }
 
@@ -530,7 +511,7 @@ html.stealth-local-cursor * {
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-start;
   padding: 6px 8px 0;
   width: 100%;
@@ -544,9 +525,8 @@ html.stealth-local-cursor * {
   height: 48px;
   padding: 5px 10px 5px 8px;
   border-radius: 999px;
-  background: rgba(16, 13, 10, calc(0.40 + var(--toolbar-alpha, 0.75) * 0.50));
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(14px);
+  background: rgba(16, 16, 18, calc(0.72 + var(--toolbar-alpha, 0.75) * 0.28));
+  border: 1px solid rgba(255, 255, 255, 0.22);
   width: max-content;
   max-width: none;
   flex-wrap: nowrap;
@@ -770,7 +750,7 @@ html.stealth-local-cursor * {
 .ic-btn-glass {
   background: var(--ic-chocolate-glass) !important;
   color: var(--ic-text) !important;
-  border: 1px solid rgba(154, 107, 69, 0.48) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 2px 10px rgba(0, 0, 0, 0.28);
@@ -787,7 +767,7 @@ html.stealth-local-cursor * {
 .ic-btn-upgrade:hover,
 .ic-btn-glass:hover {
   background: var(--ic-chocolate-glass-hover) !important;
-  border-color: rgba(184, 137, 92, 0.62) !important;
+  border-color: rgba(255, 255, 255, 0.42) !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
     0 4px 14px rgba(0, 0, 0, 0.32);
@@ -1122,6 +1102,10 @@ kbd.ic-kbd,
   app-region: no-drag;
 }
 
+.ic-toolbar-wrap.is-settings-open {
+  align-items: flex-start;
+}
+
 .ic-toolbar-wrap.is-settings-open .ic-toolbar {
   z-index: 20;
 }
@@ -1129,19 +1113,32 @@ kbd.ic-kbd,
 .ic-settings-popup {
   position: fixed;
   z-index: 35;
-  width: min(320px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  box-sizing: border-box;
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
 
+.ic-settings-popup::before {
+  content: "";
+  position: absolute;
+  top: -32px;
+  left: -40px;
+  width: 64px;
+  height: 40px;
+}
+
 .ic-settings {
   width: 100%;
-  max-height: calc(100vh - 100px);
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   overflow: auto;
-  border-radius: 16px;
-  background: rgba(22, 18, 14, 0.95);
-  border: 1px solid rgba(212, 175, 55, 0.22);
-  backdrop-filter: blur(24px);
+  border-radius: 22px;
+  background: rgba(16, 16, 18, calc(0.72 + var(--toolbar-alpha, 0.75) * 0.28));
+  border: 1px solid rgba(255, 255, 255, 0.2);
   -webkit-app-region: no-drag;
   app-region: no-drag;
   scrollbar-width: thin;
@@ -1204,9 +1201,8 @@ kbd.ic-kbd,
   z-index: 50;
   overflow: hidden;
   border-radius: 10px;
-  background: rgba(18, 15, 12, 0.98);
-  border: 1px solid rgba(212, 175, 55, 0.28);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  background: rgba(16, 16, 18, calc(0.72 + var(--toolbar-alpha, 0.75) * 0.28));
+  border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
 .ic-select-search {
@@ -1770,9 +1766,8 @@ kbd.ic-kbd,
   flex: 1;
   min-height: 0;
   border-radius: 22px;
-  background: rgba(18, 15, 12, calc(0.42 + var(--panel-alpha, 0.75) * 0.48));
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(14px);
+  background: rgba(16, 16, 18, calc(0.72 + var(--panel-alpha, 0.75) * 0.28));
+  border: 1px solid rgba(255, 255, 255, 0.2);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1932,20 +1927,20 @@ kbd.ic-kbd,
 }
 
 .ic-response-panel.is-compact .ic-qa-answer {
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.62;
 }
 
 .ic-response-panel.is-compact .ic-prose {
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .ic-response-panel.is-compact .ic-qa-question {
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .ic-response-panel.is-wide .ic-response-body {
-  padding: 18px 22px 14px;
+  padding: 14px 18px 10px;
 }
 
 .ic-response-body {
@@ -1954,6 +1949,9 @@ kbd.ic-kbd,
   padding: 20px 24px 16px;
   overflow-x: hidden;
   overflow-y: auto;
+  /* Keep the question from shifting while the answer streams in. */
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: rgba(212, 175, 55, 0.3) transparent;
   font-family: var(--ic-font-reading);
@@ -1989,11 +1987,11 @@ kbd.ic-kbd,
 }
 
 .ic-answer {
-  color: #ece4d8;
-  font-size: 13px;
-  line-height: 1.55;
+  color: #fff8f1;
+  font-size: 14px;
+  line-height: 1.62;
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
 .ic-answer-stack {
@@ -2241,14 +2239,22 @@ kbd.ic-kbd,
   margin: 0;
   flex: 1;
   min-width: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: rgba(245, 239, 228, 0.78);
-  line-height: 1.45;
+  font-size: 14px;
+  font-weight: 450;
+  color: rgba(255, 248, 240, 0.94);
+  line-height: 1.62;
+  letter-spacing: 0;
   word-break: break-word;
   user-select: text;
   -webkit-user-select: text;
   cursor: text;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.55);
+}
+
+.ic-qa-copy-slot {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
 }
 
 .ic-qa-copy {
@@ -2295,34 +2301,39 @@ kbd.ic-kbd,
   border: 0;
   border-radius: 0;
   font-family: var(--ic-font-reading);
-  font-size: 13px;
-  line-height: 1.55;
-  color: #f2ebe0;
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.62;
+  letter-spacing: 0;
+  color: #fff8f1;
   word-break: break-word;
 }
 
 .ic-prose {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 8px;
   max-width: 40rem;
   font-family: var(--ic-font-reading);
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 450;
   font-optical-sizing: auto;
+  letter-spacing: 0;
 }
 
 .ic-answer :is(h1, h2, h3, h4, h5, h6),
 .ic-qa-answer :is(h1, h2, h3, h4, h5, h6),
 .ic-prose-section {
-  margin: 12px 0 0;
+  margin: 14px 0 0;
   padding: 0;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--ic-gold-soft);
-  opacity: 0.92;
-  line-height: 1.3;
+  color: #e8c56a;
+  opacity: 1;
+  line-height: 1.35;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
 }
 
 .ic-prose-section:first-child {
@@ -2344,20 +2355,23 @@ kbd.ic-kbd,
 .ic-prose-line {
   margin: 0;
   white-space: pre-wrap;
-  line-height: 1.5;
-  color: #f2ebe0;
-  letter-spacing: -0.01em;
+  font-size: 14px;
+  line-height: 1.62;
+  font-weight: 450;
+  color: #fff8f1;
+  letter-spacing: 0;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5);
 }
 
 .ic-prose-term {
   font-weight: 650;
-  color: var(--ic-gold-soft);
+  color: #f0d48a;
   font-style: normal;
 }
 
 .ic-prose-emphasis {
-  font-weight: 650;
-  color: #fff8ee;
+  font-weight: 700;
+  color: #ffffff;
 }
 
 .ic-prose-gap {
@@ -2368,9 +2382,9 @@ kbd.ic-kbd,
 
 .ic-prose-bullet {
   position: relative;
-  padding-left: 14px;
-  color: #ebe3d6;
-  line-height: 1.48;
+  padding-left: 16px;
+  color: #fff8f1;
+  line-height: 1.62;
 }
 
 .ic-prose-bullet::before {
@@ -2393,18 +2407,18 @@ kbd.ic-kbd,
 }
 
 .ic-prose-example .ic-prose-line {
-  color: #ebe3d6;
+  color: #fff8f1;
 }
 
 .ic-prose-example-label {
   display: block;
   margin-bottom: 4px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--ic-gold-soft);
-  opacity: 0.9;
+  color: #e8c56a;
+  opacity: 1;
 }
 
 .ic-prose-table-wrap {
@@ -2418,14 +2432,14 @@ kbd.ic-kbd,
 .ic-prose-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.94em;
-  line-height: 1.4;
-  color: #f2ebe0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #fff8f1;
 }
 
 .ic-prose-table th,
 .ic-prose-table td {
-  padding: 5px 10px;
+  padding: 7px 12px;
   text-align: left;
   vertical-align: top;
 }
@@ -2443,8 +2457,8 @@ kbd.ic-kbd,
 }
 
 .ic-prose-followup {
-  color: rgba(232, 223, 210, 0.88);
-  font-size: 0.92em;
+  color: rgba(255, 248, 240, 0.9);
+  font-size: 14px;
 }
 
 .ic-prose-followup em {
@@ -2538,9 +2552,10 @@ kbd.ic-kbd,
   white-space: pre;
   word-break: normal;
   font-family: Consolas, "Cascadia Mono", ui-monospace, monospace;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: #f0f0f0;
+  font-size: 14px;
+  line-height: 1.6;
+  letter-spacing: 0;
+  color: #f4f4f4;
   background: transparent;
 }
 
@@ -2635,7 +2650,7 @@ kbd.ic-kbd,
   background: transparent;
   border-radius: 0;
   white-space: pre;
-  font-size: 12.5px;
+  font-size: 14px;
 }
 
 @media (max-width: 760px) {
@@ -2711,8 +2726,8 @@ kbd.ic-kbd,
 }
 
 .ic-answer :is(h1, h2, h3, h4, h5, h6) {
-  margin: 12px 0 0;
-  font-size: 10.5px;
+  margin: 14px 0 0;
+  font-size: 12px;
 }
 
 .ic-answer ul {

@@ -39,6 +39,8 @@ pub struct AppState {
     move_repeat_stop: Mutex<Option<std::sync::Arc<AtomicBool>>>,
     scroll_repeat_stop: Mutex<Option<std::sync::Arc<AtomicBool>>>,
     last_programmatic_move: Mutex<Option<Instant>>,
+    /// Settings open/close: frozen toolbar origin so a later resize cannot drag the output.
+    settings_geom_hold: Mutex<Option<(Instant, i32, i32)>>,
 }
 
 fn interview_required(app: &AppHandle) -> bool {
@@ -207,7 +209,10 @@ fn monitor_for(window: &tauri::WebviewWindow) -> Option<tauri::Monitor> {
 /// ~Start + audio + 3 hotkeys + Upgrade + gear (Upgrade visible for free users).
 const TOOLBAR_LOGICAL_WIDTH: f64 = 860.0;
 const TOOLBAR_CHROME_HEIGHT: f64 = 64.0;
-const TOOLBAR_SETTINGS_HEIGHT: f64 = 640.0;
+/// Settings column sits to the right of the output window.
+const SETTINGS_PANEL_LOGICAL_WIDTH: f64 = 320.0;
+const SETTINGS_SIDE_GAP: f64 = 12.0;
+const SETTINGS_SIDE_MARGIN: f64 = 8.0;
 /// Login panel size — must match `setToolbarWindowExpanded(true, 380, true)` from MainApp.
 const LOGIN_LOGICAL_WIDTH: f64 = 380.0;
 /// Content-fit height (not settings 640) so login isn't a dark frame around a card.
@@ -255,9 +260,12 @@ fn sync_main_toolbar_layout(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
         let _ = place_window_centered(&main);
     } else if state.toolbar_settings_expanded.load(Ordering::SeqCst) {
+        let overlay_h = planned_overlay_logical_height(app, &main);
+        let window_w =
+            logical_width + SETTINGS_SIDE_GAP + SETTINGS_PANEL_LOGICAL_WIDTH + SETTINGS_SIDE_MARGIN;
         main.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
-            logical_width,
-            TOOLBAR_SETTINGS_HEIGHT,
+            window_w,
+            TOOLBAR_CHROME_HEIGHT + overlay_h,
         )))
         .map_err(|e| e.to_string())?;
     } else {
@@ -303,38 +311,25 @@ fn max_overlay_logical_height(
     available as f64 / scale
 }
 
-fn place_overlay_under_toolbar(app: &AppHandle) -> Result<(), String> {
+/// Logical height the output window should use right now.
+fn planned_overlay_logical_height(app: &AppHandle, main: &tauri::WebviewWindow) -> f64 {
     const OVERLAY_WIDE_HEIGHT: f64 = 560.0;
     /// Empty Start state before Q&A — roomy default (JS may override).
     const OVERLAY_COMPACT_IDLE_HEIGHT: f64 = 540.0;
     /// Floor for content-sized compact overlay (short answers can shrink).
     const OVERLAY_COMPACT_MIN_HEIGHT: f64 = 220.0;
 
-    let Some(main) = app.get_webview_window("main") else {
-        return Ok(());
-    };
-    let Some(overlay) = app.get_webview_window("overlay") else {
-        return Ok(());
-    };
-
     let compact = app
         .try_state::<AppState>()
         .map(|state| state.overlay_compact.load(Ordering::SeqCst))
         .unwrap_or(true);
-
     let scale = main.scale_factor().unwrap_or(1.0);
-    let toolbar_pos = main.outer_position().map_err(|e| e.to_string())?;
-    // Match output window width to the live toolbar width (not a fixed 440/680).
-    let toolbar_w = main
-        .outer_size()
-        .map(|size| size.width as i32)
-        .unwrap_or_else(|_| (TOOLBAR_LOGICAL_WIDTH * scale).round() as i32);
-    // Keep overlay anchored to the compact toolbar, not the expanded settings window.
-    let overlay_y =
-        toolbar_pos.y + (TOOLBAR_CHROME_HEIGHT * scale).round() as i32;
-    let max_logical_h = max_overlay_logical_height(&main, overlay_y, scale);
-
-    let logical_height = if compact {
+    let overlay_y = main
+        .outer_position()
+        .map(|pos| pos.y + (TOOLBAR_CHROME_HEIGHT * scale).round() as i32)
+        .unwrap_or(0);
+    let max_logical_h = max_overlay_logical_height(main, overlay_y, scale);
+    if compact {
         let requested = app
             .try_state::<AppState>()
             .and_then(|state| state.overlay_logical_height.lock().ok().map(|slot| *slot))
@@ -349,24 +344,167 @@ fn place_overlay_under_toolbar(app: &AppHandle) -> Result<(), String> {
             .min(max_logical_h)
     } else {
         OVERLAY_WIDE_HEIGHT.min(max_logical_h)
+    }
+}
+
+/// True while a settings open/close is in progress and the toolbar has not
+/// actually been dragged. Callers must not move the output window.
+fn settings_geom_frozen(app: &AppHandle, main: &tauri::WebviewWindow) -> bool {
+    let Some(state) = app.try_state::<AppState>() else {
+        return false;
     };
+    let Ok(mut hold) = state.settings_geom_hold.lock() else {
+        return false;
+    };
+    let Some((at, fx, fy)) = *hold else {
+        return false;
+    };
+    if at.elapsed() >= Duration::from_millis(1500) {
+        *hold = None;
+        return false;
+    }
+    let Ok(pos) = main.outer_position() else {
+        return true;
+    };
+    // A settings resize nudges the toolbar a little. A real drag moves it much more.
+    if (pos.x - fx).abs() <= 40 && (pos.y - fy).abs() <= 40 {
+        return true;
+    }
+    *hold = None;
+    false
+}
+
+fn resize_main_keep_origin(
+    main: &tauri::WebviewWindow,
+    logical_w: f64,
+    logical_h: f64,
+) -> Result<(), String> {
+    let scale = main.scale_factor().unwrap_or(1.0);
+    let width = (logical_w * scale).round().max(1.0) as i32;
+    let height = (logical_h * scale).round().max(1.0) as i32;
+    #[cfg(windows)]
+    {
+        stealth::resize_outer_keep_origin(main, width, height)
+    }
+    #[cfg(not(windows))]
+    {
+        let pos = main.outer_position().ok();
+        main.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
+            logical_w, logical_h,
+        )))
+        .map_err(|e| e.to_string())?;
+        if let Some(pos) = pos {
+            let _ = main.set_position(tauri::PhysicalPosition::new(pos.x, pos.y));
+        }
+        Ok(())
+    }
+}
+
+fn place_overlay_under_toolbar(app: &AppHandle) -> Result<(), String> {
+    let Some(main) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    let Some(overlay) = app.get_webview_window("overlay") else {
+        return Ok(());
+    };
+    if settings_geom_frozen(app, &main) {
+        return Ok(());
+    }
+
+    let scale = main.scale_factor().unwrap_or(1.0);
+    let toolbar_pos = main.outer_position().map_err(|e| e.to_string())?;
+    // Settings widen the toolbar window to the right. Output stays the pill width.
+    let settings_open = app
+        .try_state::<AppState>()
+        .is_some_and(|state| state.toolbar_settings_expanded.load(Ordering::SeqCst));
+    let toolbar_w = if settings_open {
+        let logical = app
+            .try_state::<AppState>()
+            .and_then(|state| state.toolbar_logical_width.lock().ok().map(|slot| *slot))
+            .filter(|w| *w >= 360.0)
+            .unwrap_or(TOOLBAR_LOGICAL_WIDTH);
+        (logical * scale).round() as i32
+    } else {
+        main.outer_size()
+            .map(|size| size.width as i32)
+            .unwrap_or_else(|_| (TOOLBAR_LOGICAL_WIDTH * scale).round() as i32)
+    };
+    // Keep overlay anchored to the compact toolbar, not the expanded settings window.
+    let overlay_y =
+        toolbar_pos.y + (TOOLBAR_CHROME_HEIGHT * scale).round() as i32;
+    let logical_height = planned_overlay_logical_height(app, &main);
 
     let overlay_w = toolbar_w.max(1) as u32;
     let overlay_h = (logical_height * scale).round() as u32;
     // Same width as toolbar → left edges align (Ctrl+Arrow moves both together).
     let overlay_x = toolbar_pos.x;
 
-    overlay
-        .set_size(tauri::Size::Physical(tauri::PhysicalSize::new(
-            overlay_w, overlay_h,
+    // Ignore 1–2px snaps. Settings open/close recenters the toolbar by a pixel
+    // and that was dragging the output window with it.
+    let pos_now = overlay.outer_position().ok();
+    let size_now = overlay.outer_size().ok();
+    let already_there = pos_now.zip(size_now).is_some_and(|(pos, size)| {
+        (pos.x - overlay_x).abs() <= 2
+            && (pos.y - overlay_y).abs() <= 2
+            && (size.width as i32 - overlay_w as i32).abs() <= 2
+            && (size.height as i32 - overlay_h as i32).abs() <= 2
+    });
+    if already_there {
+        return Ok(());
+    }
+
+    let position_ok = pos_now.is_some_and(|pos| {
+        (pos.x - overlay_x).abs() <= 2 && (pos.y - overlay_y).abs() <= 2
+    });
+    let width_ok = size_now.is_some_and(|size| (size.width as i32 - overlay_w as i32).abs() <= 2);
+
+    // Answer streaming only changes height. set_size + set_position lets Windows
+    // nudge the window, so the question text jumps while the answer grows.
+    if position_ok && width_ok {
+        #[cfg(windows)]
+        stealth::resize_outer_keep_origin(&overlay, overlay_w as i32, overlay_h as i32)?;
+        #[cfg(not(windows))]
+        overlay
+            .set_size(tauri::Size::Physical(tauri::PhysicalSize::new(
+                overlay_w, overlay_h,
+            )))
+            .map_err(|e| e.to_string())?;
+    } else {
+        overlay
+            .set_size(tauri::Size::Physical(tauri::PhysicalSize::new(
+                overlay_w, overlay_h,
+            )))
+            .map_err(|e| e.to_string())?;
+        overlay
+            .set_position(tauri::PhysicalPosition::new(overlay_x, overlay_y))
+            .map_err(|e| e.to_string())?;
+    }
+
+    // Settings column matches the output window: same top, same bottom.
+    if settings_open {
+        if let Some(state) = app.try_state::<AppState>() {
+            if let Ok(mut slot) = state.last_programmatic_move.lock() {
+                *slot = Some(Instant::now());
+            }
+        }
+        let logical = app
+            .try_state::<AppState>()
+            .and_then(|state| state.toolbar_logical_width.lock().ok().map(|slot| *slot))
+            .filter(|w| *w >= 360.0)
+            .unwrap_or(TOOLBAR_LOGICAL_WIDTH);
+        let window_w =
+            logical + SETTINGS_SIDE_GAP + SETTINGS_PANEL_LOGICAL_WIDTH + SETTINGS_SIDE_MARGIN;
+        let window_h = TOOLBAR_CHROME_HEIGHT + logical_height;
+        let saved_pos = main.outer_position().ok();
+        main.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
+            window_w, window_h,
         )))
         .map_err(|e| e.to_string())?;
-    overlay
-        .set_position(tauri::PhysicalPosition::new(
-            overlay_x,
-            overlay_y,
-        ))
-        .map_err(|e| e.to_string())
+        if let Some(pos) = saved_pos {
+            let _ = main.set_position(tauri::PhysicalPosition::new(pos.x, pos.y));
+        }
+    }
+    Ok(())
 }
 
 fn hide_app(app: &AppHandle, state: &AppState) -> Result<(), String> {
@@ -646,7 +784,7 @@ fn set_toolbar_window_expanded(
         if center == Some(true) {
             LOGIN_LOGICAL_HEIGHT
         } else {
-            TOOLBAR_SETTINGS_HEIGHT
+            TOOLBAR_CHROME_HEIGHT + planned_overlay_logical_height(&app, &main)
         }
     } else {
         TOOLBAR_CHROME_HEIGHT
@@ -658,6 +796,22 @@ fn set_toolbar_window_expanded(
 
     let login_mode = expanded && center == Some(true);
     let settings_mode = expanded && center != Some(true);
+    let was_settings = app
+        .try_state::<AppState>()
+        .is_some_and(|state| state.toolbar_settings_expanded.load(Ordering::SeqCst));
+    let settings_hold = app.try_state::<AppState>().is_some_and(|state| {
+        state
+            .settings_geom_hold
+            .lock()
+            .ok()
+            .and_then(|slot| *slot)
+            .is_some_and(|(at, _, _)| at.elapsed() < Duration::from_millis(1500))
+    });
+    let window_width = if settings_mode {
+        logical_width + SETTINGS_SIDE_GAP + SETTINGS_PANEL_LOGICAL_WIDTH + SETTINGS_SIDE_MARGIN
+    } else {
+        logical_width
+    };
     if let Some(state) = app.try_state::<AppState>() {
         state
             .toolbar_login_mode
@@ -681,12 +835,26 @@ fn set_toolbar_window_expanded(
     // on first settings hover after login when 860 → measured toolbar width).
     let prev_size = main.outer_size().ok();
     let prev_pos = main.outer_position().ok();
+    // Opening, closing, and the resize that follows closing must not move the output.
+    let pin_left = settings_mode || was_settings || settings_hold;
 
-    main.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
-        logical_width,
-        height,
-    )))
-    .map_err(|e| e.to_string())?;
+    if settings_mode || was_settings {
+        if let (Some(state), Some(pos)) = (app.try_state::<AppState>(), prev_pos) {
+            if let Ok(mut hold) = state.settings_geom_hold.lock() {
+                *hold = Some((Instant::now(), pos.x, pos.y));
+            }
+        }
+    }
+
+    if pin_left {
+        resize_main_keep_origin(&main, window_width, height)?;
+    } else {
+        main.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
+            window_width,
+            height,
+        )))
+        .map_err(|e| e.to_string())?;
+    }
 
     match center {
         Some(true) => {
@@ -695,30 +863,30 @@ fn set_toolbar_window_expanded(
         Some(false) => {
             let _ = place_toolbar_at_top(&app);
         }
-        None => {
+        None if !pin_left => {
             if let (Some(old_size), Some(old_pos), Ok(new_size)) =
                 (prev_size, prev_pos, main.outer_size())
             {
-                let dx = (old_size.width as i32 - new_size.width as i32) / 2;
-                if dx != 0 {
+                let dx = old_size.width as i32 - new_size.width as i32;
+                // A 1px recenter when the gear hover ends is enough to shove the output.
+                if dx.abs() >= 8 {
                     let _ = main.set_position(tauri::PhysicalPosition::new(
-                        old_pos.x + dx,
+                        old_pos.x + dx / 2,
                         old_pos.y,
                     ));
                 }
             }
         }
+        None => {}
     }
 
     if expanded {
         let _ = main.set_focus();
-    } else if app
-        .try_state::<AppState>()
-        .is_some_and(|state| state.overlay_open.load(Ordering::SeqCst))
-    {
-        if let Some(overlay) = app.get_webview_window("overlay") {
-            let _ = overlay.set_always_on_top(true);
-        }
+    }
+    // Opening or closing settings only grows the toolbar window beside the
+    // output. Re-placing the overlay here shifts it by a few pixels.
+    if pin_left {
+        return Ok(());
     }
 
     if app
@@ -762,6 +930,16 @@ fn request_solve(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn prepare_file_dialog(app: AppHandle) {
+    stealth::prepare_file_dialog(&app);
+}
+
+#[tauri::command]
+fn finish_file_dialog(app: AppHandle) {
+    stealth::finish_file_dialog(&app);
+}
+
 fn configure_webview(window: &tauri::WebviewWindow) {
     disable_browser_accelerators(window);
     #[cfg(windows)]
@@ -776,14 +954,14 @@ fn configure_webview(window: &tauri::WebviewWindow) {
                 let Ok(controller) = webview.controller().cast::<ICoreWebView2Controller2>() else {
                     return;
                 };
-                // Opaque warm glass base — A=0 breaks WDA_EXCLUDEFROMCAPTURE.
-                let opaque = COREWEBVIEW2_COLOR {
-                    R: 0x24,
-                    G: 0x18,
-                    B: 0x10,
-                    A: 255,
+                // Clear WebView fill so the desktop shows through the glass UI.
+                let clear = COREWEBVIEW2_COLOR {
+                    R: 0,
+                    G: 0,
+                    B: 0,
+                    A: 0,
                 };
-                let _ = controller.SetDefaultBackgroundColor(opaque);
+                let _ = controller.SetDefaultBackgroundColor(clear);
             }
         });
     }
@@ -1170,6 +1348,7 @@ pub fn run() {
             move_repeat_stop: Mutex::new(None),
             scroll_repeat_stop: Mutex::new(None),
             last_programmatic_move: Mutex::new(None),
+            settings_geom_hold: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             load_prefs,
@@ -1203,7 +1382,9 @@ pub fn run() {
             load_interview_history,
             append_interview_entry,
             mark_interview_synced,
-            list_unsynced_interview_entries
+            list_unsynced_interview_entries,
+            prepare_file_dialog,
+            finish_file_dialog
         ])
         .on_window_event(|window, event| {
             if matches!(
@@ -1244,12 +1425,16 @@ pub fn run() {
             };
             if state.overlay_open.load(Ordering::SeqCst) && state.app_visible.load(Ordering::SeqCst)
             {
+                // Settings open/close resizes the toolbar window. Ignore that
+                // resize so the output window stays put. Real drags are Moved.
+                let resized = matches!(event, tauri::WindowEvent::Resized(_));
+                let hold = if resized { 600 } else { 200 };
                 let skip_sync = state
                     .last_programmatic_move
                     .lock()
                     .ok()
                     .and_then(|last| *last)
-                    .is_some_and(|prev| prev.elapsed() < Duration::from_millis(200));
+                    .is_some_and(|prev| prev.elapsed() < Duration::from_millis(hold));
                 if !skip_sync {
                     let _ = place_overlay_under_toolbar(&app);
                 }

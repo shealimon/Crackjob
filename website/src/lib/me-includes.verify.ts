@@ -2,6 +2,7 @@ import {
   includesSatisfied,
   meIncludesForDashboardPath,
   meQueryFromIncludes,
+  paintMeIncludes,
   parseMeIncludes,
 } from "@/lib/me-includes";
 
@@ -32,6 +33,15 @@ assert(
 assert(
   !includesSatisfied(new Set(["shell"]), ["shell", "events"]),
   "missing events",
+);
+assert(paintMeIncludes("all").join(",") === "shell", "paint all → shell");
+assert(
+  paintMeIncludes(["shell", "usage", "payments"]).join(",") === "shell",
+  "paint overview → shell",
+);
+assert(
+  paintMeIncludes(["shell", "payments"]).join(",") === "shell,payments",
+  "paint billing keeps payments",
 );
 
 console.log("me-includes.verify.ts: ok");

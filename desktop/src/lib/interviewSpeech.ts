@@ -703,6 +703,10 @@ function findCompetingShortAsk(words: string[]): number {
     if (right.length > 6) continue;
     if (!SHORT_ASK_OPENER.test(left[0] ?? "") || !SHORT_ASK_OPENER.test(right[0] ?? "")) continue;
     if (Math.abs(left.length - right.length) > 2) continue;
+    // "What is polymorphism, and how is it implemented" is one ask.
+    // The word before "how" is the conjunction, not a second pasted question.
+    const before = sttTokenKey(words[split - 1] ?? "");
+    if (before === "and" || before === "or" || before === "but") continue;
     return split;
   }
   return -1;

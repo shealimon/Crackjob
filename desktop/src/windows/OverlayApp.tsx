@@ -283,7 +283,11 @@ function OverlayQuestion({
       <QuestionLabel source={source ?? "voice"} interactiveHandsOn={interactiveHandsOn} />
       <div className="ic-qa-question-row">
         <p className="ic-qa-question">{text}</p>
-        {canCopyQuestion(text) ? <CopyClipButton text={text} kind="question" /> : null}
+        {canCopyQuestion(text) ? (
+          <CopyClipButton text={text} kind="question" />
+        ) : (
+          <span className="ic-qa-copy-slot" aria-hidden />
+        )}
       </div>
     </div>
   );
@@ -965,7 +969,6 @@ export function OverlayApp() {
           <div className="ic-response-head-actions">
             <label
               className={`ic-interactive-toggle${autoAnswerOn ? " is-on" : ""}`}
-              title="Auto Answer — answer the interviewer's spoken question when they finish asking. Ctrl+Enter still works."
             >
               <span className="ic-interactive-toggle-label">Auto Answer</span>
               <input
@@ -978,7 +981,6 @@ export function OverlayApp() {
             </label>
             <label
               className={`ic-interactive-toggle${multiModeOn ? " is-on" : ""}`}
-              title="Multi Screenshot — capture several parts of one question"
             >
               <span className="ic-interactive-toggle-label">Multi Screenshot</span>
               <input

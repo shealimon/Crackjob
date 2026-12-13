@@ -138,6 +138,7 @@ export function SettingsPanel({ initial }: { initial: DashboardPayload }) {
       });
       const payload = (await res.json().catch(() => null)) as {
         error?: string;
+        warning?: string;
         profile?: DashboardProfile;
       } | null;
       if (!res.ok) {
@@ -149,7 +150,10 @@ export function SettingsPanel({ initial }: { initial: DashboardPayload }) {
         setHasResume(payload.profile.hasResume);
       }
       await refresh();
-      toast("Resume uploaded.", "success");
+      toast(
+        payload?.warning ? `Resume uploaded. ${payload.warning}` : "Resume uploaded.",
+        payload?.warning ? "info" : "success",
+      );
     } finally {
       setUploading(false);
     }
@@ -202,7 +206,7 @@ export function SettingsPanel({ initial }: { initial: DashboardPayload }) {
               <input
                 ref={resumeRef}
                 type="file"
-                accept=".pdf,.doc,.docx,.txt,.md,.rtf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                accept=".pdf,.doc,.docx,.txt,.md,.rtf,.odt,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,text/plain,image/png,image/jpeg"
                 className="hidden"
                 onChange={(e) => {
                   void uploadResume(e.target.files?.[0]);
@@ -220,7 +224,7 @@ export function SettingsPanel({ initial }: { initial: DashboardPayload }) {
                   {hasResume ? "Replace resume" : "Upload resume"}
                 </LoadingButton>
                 <p className="text-xs text-black/40">
-                  PDF, DOC, DOCX, TXT, MD, or RTF up to 8&nbsp;MB. Used for HR,
+                  PDF, DOC, DOCX, TXT, RTF, ODT, or a PNG/JPG scan, up to 8&nbsp;MB. Used for HR,
                   resume, and behavioral interview answers in the desktop app.
                 </p>
               </div>

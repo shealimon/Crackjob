@@ -17,6 +17,7 @@ import {
   includesToSet,
   meIncludesForDashboardPath,
   meQueryFromIncludes,
+  paintMeIncludes,
   type MeInclude,
   ME_INCLUDE_ALL,
 } from "@/lib/me-includes";
@@ -123,7 +124,7 @@ export function DashboardDataProvider({
     let cancelled = false;
     (async () => {
       try {
-        const includes = meIncludesForDashboardPath(path);
+        const includes = paintMeIncludes(meIncludesForDashboardPath(path));
         const res = await fetchMe(meQueryFromIncludes(includes));
         if (cancelled) return;
         if (res.status === 401) {

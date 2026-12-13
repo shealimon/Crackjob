@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
@@ -12,6 +12,16 @@ static AFFINITY_FAILURE_LOGGED: LazyLock<Mutex<HashSet<String>>> =
 /// windows so Meet/share does not show a floating pointer over "empty" space
 /// (WDA already omits the window pixels). Local UI draws its own cursor.
 static HIDE_CURSOR_FOR_SHARE: AtomicBool = AtomicBool::new(false);
+
+/// Bumped when a new file picker opens so an older watcher does not
+/// restore always-on-top on top of the newer dialog.
+#[cfg(windows)]
+static FILE_DIALOG_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// Hidden owner so Win+D (Show Desktop) skips main and overlay.
+/// Show/hide of the app stays Ctrl+B (DWM cloak).
+#[cfg(windows)]
+static SHOW_DESKTOP_OWNER: AtomicIsize = AtomicIsize::new(0);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +44,34 @@ pub struct StealthStatus {
 #[cfg(windows)]
 fn hwnd_of(window: &WebviewWindow) -> Result<windows::Win32::Foundation::HWND, String> {
     window.hwnd().map_err(|e| format!("hwnd: {e}"))
+}
+
+/// Change outer size without moving the window. Tauri `set_size` shifts the
+/// top-left by a few pixels on Windows, which was dragging the output window.
+#[cfg(windows)]
+pub fn resize_outer_keep_origin(
+    window: &WebviewWindow,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER,
+    };
+
+    let hwnd = affinity_target(hwnd_of(window)?);
+    unsafe {
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND::default()),
+            0,
+            0,
+            width.max(1),
+            height.max(1),
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -316,9 +354,7 @@ fn clear_dwm_capture_exclusion(hwnd: windows::Win32::Foundation::HWND) {
 
 #[cfg(windows)]
 fn refresh_webview_transparency(window: &WebviewWindow) {
-    // Opaque host windows: do NOT set A=0 — that pushes WebView2 into a
-    // composition path that often breaks SetWindowDisplayAffinity (same API
-    // Electron's setContentProtection uses).
+    // Glass host: A=0 so CSS frosted panels show the desktop, not a solid fill.
     let _ = window.with_webview(|webview| {
         use webview2_com::Microsoft::Web::WebView2::Win32::{
             COREWEBVIEW2_COLOR, ICoreWebView2Controller2,
@@ -329,13 +365,13 @@ fn refresh_webview_transparency(window: &WebviewWindow) {
             let Ok(controller) = webview.controller().cast::<ICoreWebView2Controller2>() else {
                 return;
             };
-            let opaque = COREWEBVIEW2_COLOR {
-                R: 0x24,
-                G: 0x18,
-                B: 0x10,
-                A: 255,
+            let clear = COREWEBVIEW2_COLOR {
+                R: 0,
+                G: 0,
+                B: 0,
+                A: 0,
             };
-            let _ = controller.SetDefaultBackgroundColor(opaque);
+            let _ = controller.SetDefaultBackgroundColor(clear);
         }
     });
 }
@@ -746,7 +782,36 @@ pub fn harden_overlay(window: &WebviewWindow) -> Result<(), String> {
     disguise_window(window)?;
     // Square corners — Win11 default round leaves black host pixels at edges.
     let _ = apply_square_corners(window);
+    clear_window_backdrop(window);
     apply_capture_exclusion(window)
+}
+
+/// Drop any system backdrop. Acrylic/Mica leaves a faint color tint over the window.
+fn clear_window_backdrop(window: &WebviewWindow) {
+    if let Err(error) = window.set_effects(None::<tauri::utils::config::WindowEffectsConfig>) {
+        eprintln!("[glass] {}: clear backdrop failed: {error}", window.label());
+    }
+    #[cfg(windows)]
+    {
+        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
+
+        // DWMWA_SYSTEMBACKDROP_TYPE = 38; DWMSBT_DISABLE = 1
+        const DWMWA_SYSTEMBACKDROP_TYPE: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(38);
+        const DWMSBT_DISABLE: i32 = 1;
+
+        if let Ok(hwnd) = hwnd_of(window) {
+            let target = affinity_target(hwnd);
+            let mut kind = DWMSBT_DISABLE;
+            unsafe {
+                let _ = DwmSetWindowAttribute(
+                    target,
+                    DWMWA_SYSTEMBACKDROP_TYPE,
+                    &mut kind as *mut i32 as *mut _,
+                    std::mem::size_of::<i32>() as u32,
+                );
+            }
+        }
+    }
 }
 
 /// Force sharp corners so opaque host color never peeks through a DWM curve.
@@ -809,6 +874,7 @@ pub fn show_window(window: &WebviewWindow) -> Result<(), String> {
             let _ = disguise_window(window);
             let _ = apply_square_corners(window);
             refresh_webview_transparency(window);
+            clear_window_backdrop(window);
             if let Ok(hwnd) = hwnd_of(window) {
                 // Full clean re-apply: NONE → strip → EXCLUDE (kills black-box state).
                 restore_exclude_affinity(hwnd);
@@ -828,6 +894,7 @@ pub fn show_window(window: &WebviewWindow) -> Result<(), String> {
     window.show().map_err(|e| e.to_string())?;
     let _ = disguise_window(window);
     refresh_webview_transparency(window);
+    clear_window_backdrop(window);
     let _ = apply_capture_exclusion(window);
     Ok(())
 }
@@ -897,6 +964,257 @@ fn set_window_cloaked(window: &WebviewWindow, cloak: bool) -> Result<(), String>
 }
 
 #[cfg(windows)]
+const SHOW_DESKTOP_SUBCLASS_ID: usize = 0x4352_414B;
+
+#[cfg(windows)]
+#[link(name = "comctl32")]
+extern "system" {
+    fn SetWindowSubclass(
+        hwnd: windows::Win32::Foundation::HWND,
+        pfnsubclass: unsafe extern "system" fn(
+            windows::Win32::Foundation::HWND,
+            u32,
+            windows::Win32::Foundation::WPARAM,
+            windows::Win32::Foundation::LPARAM,
+            usize,
+            usize,
+        ) -> windows::Win32::Foundation::LRESULT,
+        uidsubclass: usize,
+        dwrefdata: usize,
+    ) -> windows_core::BOOL;
+    fn RemoveWindowSubclass(
+        hwnd: windows::Win32::Foundation::HWND,
+        pfnsubclass: unsafe extern "system" fn(
+            windows::Win32::Foundation::HWND,
+            u32,
+            windows::Win32::Foundation::WPARAM,
+            windows::Win32::Foundation::LPARAM,
+            usize,
+            usize,
+        ) -> windows::Win32::Foundation::LRESULT,
+        uidsubclass: usize,
+    ) -> windows_core::BOOL;
+    fn DefSubclassProc(
+        hwnd: windows::Win32::Foundation::HWND,
+        msg: u32,
+        wparam: windows::Win32::Foundation::WPARAM,
+        lparam: windows::Win32::Foundation::LPARAM,
+    ) -> windows::Win32::Foundation::LRESULT;
+}
+
+/// Win+D sends SC_MINIMIZE. Swallow it so Show Desktop cannot hide the app.
+/// Ctrl+B still hides via DWM cloak, which does not go through minimize.
+#[cfg(windows)]
+unsafe extern "system" fn show_desktop_subclass(
+    hwnd: windows::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows::Win32::Foundation::WPARAM,
+    lparam: windows::Win32::Foundation::LPARAM,
+    _id: usize,
+    _data: usize,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::Foundation::LRESULT;
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        ShowWindow, SC_MINIMIZE, SIZE_MINIMIZED, SW_RESTORE, WM_NCDESTROY, WM_SIZE, WM_SYSCOMMAND,
+    };
+
+    const DWMWA_CLOAK: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(13);
+    const DWMWA_CLOAKED: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(14);
+
+    if msg == WM_NCDESTROY {
+        let _ = RemoveWindowSubclass(hwnd, show_desktop_subclass, SHOW_DESKTOP_SUBCLASS_ID);
+        return DefSubclassProc(hwnd, msg, wparam, lparam);
+    }
+
+    if msg == WM_SYSCOMMAND && (wparam.0 as u32 & 0xFFF0) == SC_MINIMIZE {
+        return LRESULT(0);
+    }
+
+    if msg == WM_SIZE && wparam.0 as u32 == SIZE_MINIMIZED {
+        static RESTORING: AtomicBool = AtomicBool::new(false);
+        if RESTORING.swap(true, Ordering::SeqCst) {
+            return DefSubclassProc(hwnd, msg, wparam, lparam);
+        }
+        let mut cloaked = 0i32;
+        let was_cloaked = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            &mut cloaked as *mut _ as *mut _,
+            std::mem::size_of::<i32>() as u32,
+        )
+        .is_ok()
+            && cloaked != 0;
+        let result = DefSubclassProc(hwnd, msg, wparam, lparam);
+        let _ = ShowWindow(hwnd, SW_RESTORE);
+        if was_cloaked {
+            let mut value = 1i32;
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAK,
+                &mut value as *mut _ as *const _,
+                std::mem::size_of::<i32>() as u32,
+            );
+        }
+        RESTORING.store(false, Ordering::SeqCst);
+        return result;
+    }
+
+    DefSubclassProc(hwnd, msg, wparam, lparam)
+}
+
+#[cfg(windows)]
+fn show_desktop_owner() -> windows::Win32::Foundation::HWND {
+    use windows::Win32::Foundation::{HINSTANCE, HWND};
+    use windows::Win32::Graphics::Gdi::HBRUSH;
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, HCURSOR, HICON, WNDCLASSW,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    };
+    use windows::core::w;
+
+    let existing = SHOW_DESKTOP_OWNER.load(Ordering::Acquire);
+    if existing != 0 {
+        return HWND(existing as *mut core::ffi::c_void);
+    }
+
+    unsafe extern "system" fn owner_wnd_proc(
+        hwnd: windows::Win32::Foundation::HWND,
+        msg: u32,
+        wparam: windows::Win32::Foundation::WPARAM,
+        lparam: windows::Win32::Foundation::LPARAM,
+    ) -> windows::Win32::Foundation::LRESULT {
+        DefWindowProcW(hwnd, msg, wparam, lparam)
+    }
+
+    let created = unsafe {
+        let instance: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
+        let class_name = w!("CrackShowDesktopOwner");
+        let wc = WNDCLASSW {
+            style: Default::default(),
+            lpfnWndProc: Some(owner_wnd_proc),
+            cbClsExtra: 0,
+            cbWndExtra: 0,
+            hInstance: instance,
+            hIcon: HICON::default(),
+            hCursor: HCURSOR::default(),
+            hbrBackground: HBRUSH::default(),
+            lpszMenuName: windows::core::PCWSTR::null(),
+            lpszClassName: class_name,
+        };
+        let _ = RegisterClassW(&wc);
+        CreateWindowExW(
+            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            class_name,
+            w!(""),
+            WS_POPUP,
+            -32000,
+            -32000,
+            0,
+            0,
+            None,
+            None,
+            Some(instance),
+            None,
+        )
+        .unwrap_or_default()
+    };
+
+    if created.0.is_null() {
+        return created;
+    }
+
+    match SHOW_DESKTOP_OWNER.compare_exchange(
+        0,
+        created.0 as isize,
+        Ordering::AcqRel,
+        Ordering::Acquire,
+    ) {
+        Ok(_) => created,
+        Err(winner) => {
+            unsafe {
+                let _ = DestroyWindow(created);
+            }
+            HWND(winner as *mut core::ffi::c_void)
+        }
+    }
+}
+
+/// Show Desktop minimizes unowned top-level windows, then the next Win+D
+/// restores them. Main and overlay share a hidden owner so the shell skips
+/// them. Only Ctrl+B changes app visibility.
+#[cfg(windows)]
+fn resist_show_desktop(hwnd: windows::Win32::Foundation::HWND) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindow, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GW_OWNER,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    };
+
+    let root = affinity_target(hwnd);
+    if root.0.is_null() {
+        return;
+    }
+
+    unsafe {
+        let installed = SetWindowSubclass(root, show_desktop_subclass, SHOW_DESKTOP_SUBCLASS_ID, 0);
+        if !installed.as_bool() {
+            static LOGGED: AtomicBool = AtomicBool::new(false);
+            if !LOGGED.swap(true, Ordering::SeqCst) {
+                eprintln!("[stealth] show-desktop subclass not installed");
+            }
+        }
+    }
+
+    let owner = show_desktop_owner();
+    if owner.0.is_null() || owner == root {
+        return;
+    }
+
+    let already = unsafe {
+        let parent = GetWindowLongPtrW(root, GWLP_HWNDPARENT);
+        parent == owner.0 as isize && GetWindow(root, GW_OWNER).ok() == Some(owner)
+    };
+    if already {
+        return;
+    }
+
+    unsafe {
+        SetWindowLongPtrW(root, GWLP_HWNDPARENT, owner.0 as isize);
+        let _ = SetWindowPos(
+            root,
+            Some(HWND::default()),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+    }
+
+    mark_task_manager_background(root);
+    if capture_exclusion_enabled() {
+        let _ = reassert_affinity_only(root);
+    }
+
+    static LOGGED: AtomicBool = AtomicBool::new(false);
+    if !LOGGED.swap(true, Ordering::SeqCst) {
+        eprintln!("[stealth] Win+D leaves the app up — show/hide stays Ctrl+B");
+    }
+}
+
+#[cfg(windows)]
+fn set_show_desktop_owner_topmost(enabled: bool) {
+    let raw = SHOW_DESKTOP_OWNER.load(Ordering::Acquire);
+    if raw == 0 {
+        return;
+    }
+    let hwnd = windows::Win32::Foundation::HWND(raw as *mut core::ffi::c_void);
+    set_topmost_flag(hwnd, enabled);
+}
+
+#[cfg(windows)]
 pub fn disguise_window(window: &WebviewWindow) -> Result<(), String> {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetWindowLongPtrW, SetWindowLongPtrW, SetWindowTextW, GWL_EXSTYLE, WS_EX_APPWINDOW,
@@ -918,6 +1236,7 @@ pub fn disguise_window(window: &WebviewWindow) -> Result<(), String> {
     // restore_exclude may strip TOOLWINDOW so WDA can be applied. Put it back
     // last so Task Manager keeps this process under Background processes.
     mark_task_manager_background(hwnd);
+    resist_show_desktop(hwnd);
     Ok(())
 }
 
@@ -999,6 +1318,392 @@ pub fn collect_stealth_status(
         capture_protected_windows,
         audio_capturing,
         local_cursor_active: local_cursor_active(),
+    }
+}
+
+/// Toolbar (`main`) and output (`overlay`) are both always-on-top. A native
+/// file dialog owned by the toolbar opens under the output window, so the
+/// picker is trapped between them. Drop both, then keep the dialog above.
+pub fn prepare_file_dialog(app: &AppHandle) {
+    set_app_windows_always_on_top(app, false);
+    #[cfg(windows)]
+    {
+        // Snapshot before the picker exists so we only raise the new dialog.
+        let baseline = visible_toplevel_hwnds();
+        let generation = FILE_DIALOG_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        let app = app.clone();
+        std::thread::spawn(move || watch_file_dialog(app, generation, baseline));
+    }
+}
+
+pub fn finish_file_dialog(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        // Stop the watcher from stacking the output window above settings.
+        FILE_DIALOG_GENERATION.fetch_add(1, Ordering::SeqCst);
+    }
+    restore_window_stack_after_file_dialog(app);
+}
+
+fn set_one_window_topmost(app: &AppHandle, label: &str, enabled: bool) {
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    let _ = window.set_always_on_top(enabled);
+    #[cfg(windows)]
+    if let Ok(hwnd) = hwnd_of(&window) {
+        set_topmost_flag(affinity_target(hwnd), enabled);
+    }
+}
+
+pub fn set_app_windows_always_on_top(app: &AppHandle, enabled: bool) {
+    // Owned windows stay above their owner. Drop the hidden owner out of the
+    // topmost band first so a file dialog can cover the toolbar and output.
+    #[cfg(windows)]
+    if !enabled {
+        set_show_desktop_owner_topmost(false);
+    }
+    for label in ["main", "overlay"] {
+        set_one_window_topmost(app, label, enabled);
+    }
+    #[cfg(windows)]
+    if enabled {
+        set_show_desktop_owner_topmost(true);
+    }
+}
+
+/// Settings are drawn in the toolbar window, which extends over the output.
+/// Raise output first, then the toolbar, so the settings popup stays on top.
+fn restore_window_stack_after_file_dialog(app: &AppHandle) {
+    #[cfg(windows)]
+    set_show_desktop_owner_topmost(true);
+    set_one_window_topmost(app, "overlay", true);
+    set_one_window_topmost(app, "main", true);
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.set_focus();
+    }
+}
+
+#[cfg(windows)]
+fn set_topmost_flag(hwnd: windows::Win32::Foundation::HWND, enabled: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    };
+
+    let after = if enabled { HWND_TOPMOST } else { HWND_NOTOPMOST };
+    unsafe {
+        let _ = SetWindowPos(
+            hwnd,
+            Some(after),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
+}
+
+#[cfg(windows)]
+fn watch_file_dialog(app: AppHandle, generation: u64, baseline: HashSet<isize>) {
+    let started = std::time::Instant::now();
+    let mut seen = false;
+    let mut announced = false;
+
+    loop {
+        if FILE_DIALOG_GENERATION.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        if started.elapsed() > std::time::Duration::from_secs(180) {
+            break;
+        }
+
+        match find_file_dialog(&app, &baseline) {
+            Some(hwnd) => {
+                seen = true;
+                let roots = app_toplevel_hwnds(&app);
+                if !announced || app_window_covers(hwnd, &roots) {
+                    raise_file_dialog(hwnd);
+                    if !announced {
+                        eprintln!("[stealth] file dialog raised above app windows");
+                        announced = true;
+                    }
+                }
+            }
+            None if seen => break,
+            None if started.elapsed() > std::time::Duration::from_secs(8) => return,
+            None => {}
+        }
+
+        std::thread::sleep(std::time::Duration::from_millis(40));
+    }
+
+    if FILE_DIALOG_GENERATION.load(Ordering::SeqCst) == generation {
+        restore_window_stack_after_file_dialog(&app);
+    }
+}
+
+#[cfg(windows)]
+fn app_toplevel_hwnds(app: &AppHandle) -> Vec<windows::Win32::Foundation::HWND> {
+    let mut roots = Vec::new();
+    for label in ["main", "overlay"] {
+        let Some(window) = app.get_webview_window(label) else {
+            continue;
+        };
+        let Ok(hwnd) = hwnd_of(&window) else {
+            continue;
+        };
+        let root = affinity_target(hwnd);
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
+    roots
+}
+
+#[cfg(windows)]
+fn app_process_tree(our_pid: u32) -> HashSet<u32> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+
+    let mut tree = HashSet::new();
+    tree.insert(our_pid);
+
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
+        return tree;
+    };
+
+    let mut parents = Vec::new();
+    unsafe {
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..PROCESSENTRY32W::default()
+        };
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                parents.push((entry.th32ProcessID, entry.th32ParentProcessID));
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snapshot);
+    }
+
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for (pid, parent) in &parents {
+            if tree.contains(parent) && tree.insert(*pid) {
+                grew = true;
+            }
+        }
+    }
+    tree
+}
+
+#[cfg(windows)]
+fn visible_toplevel_hwnds() -> HashSet<isize> {
+    use windows::Win32::Foundation::{LPARAM, HWND};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, IsWindowVisible};
+
+    struct Scan {
+        hwnds: Vec<isize>,
+    }
+
+    unsafe extern "system" fn on_window(hwnd: HWND, lparam: LPARAM) -> windows_core::BOOL {
+        let scan = &mut *(lparam.0 as *mut Scan);
+        unsafe {
+            if IsWindowVisible(hwnd).as_bool() {
+                scan.hwnds.push(hwnd.0 as isize);
+            }
+        }
+        windows_core::BOOL::from(true)
+    }
+
+    let mut scan = Scan { hwnds: Vec::new() };
+    unsafe {
+        let _ = EnumWindows(Some(on_window), LPARAM(&mut scan as *mut Scan as isize));
+    }
+    scan.hwnds.into_iter().collect()
+}
+
+#[cfg(windows)]
+fn find_file_dialog(
+    app: &AppHandle,
+    baseline: &HashSet<isize>,
+) -> Option<windows::Win32::Foundation::HWND> {
+    use windows::Win32::Foundation::{LPARAM, HWND};
+    use windows::Win32::System::Threading::GetCurrentProcessId;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetAncestor, GetClassNameW, GetWindow, GetWindowTextW,
+        GetWindowThreadProcessId, IsWindowVisible, GA_ROOT, GW_OWNER,
+    };
+
+    struct Scan {
+        ours: Vec<HWND>,
+        tree: HashSet<u32>,
+        baseline: Vec<isize>,
+        best: HWND,
+        best_score: u8,
+    }
+
+    let ours = app_toplevel_hwnds(app);
+    if ours.is_empty() {
+        return None;
+    }
+
+    unsafe extern "system" fn on_window(hwnd: HWND, lparam: LPARAM) -> windows_core::BOOL {
+        let scan = &mut *(lparam.0 as *mut Scan);
+        unsafe {
+            if !IsWindowVisible(hwnd).as_bool()
+                || scan.ours.iter().any(|own| *own == hwnd)
+                || scan.baseline.iter().any(|key| *key == hwnd.0 as isize)
+            {
+                return windows_core::BOOL::from(true);
+            }
+
+            let mut class_buf = [0u16; 64];
+            let class_len = GetClassNameW(hwnd, &mut class_buf);
+            if class_len <= 0 {
+                return windows_core::BOOL::from(true);
+            }
+            let class = String::from_utf16_lossy(&class_buf[..class_len as usize]);
+            if matches!(
+                class.as_str(),
+                "Chrome_WidgetWin_0"
+                    | "Chrome_WidgetWin_1"
+                    | "Intermediate D3D Window"
+                    | "IME"
+                    | "MSCTFIME UI"
+                    | "tooltips_class32"
+            ) {
+                return windows_core::BOOL::from(true);
+            }
+
+            let mut title_buf = [0u16; 8];
+            if GetWindowTextW(hwnd, &mut title_buf) <= 0 {
+                return windows_core::BOOL::from(true);
+            }
+
+            let mut pid = 0u32;
+            let _ = GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            let owner = GetWindow(hwnd, GW_OWNER).unwrap_or_default();
+            let owner_root = if owner.is_invalid() {
+                HWND::default()
+            } else {
+                GetAncestor(owner, GA_ROOT)
+            };
+            let owned = scan
+                .ours
+                .iter()
+                .any(|own| *own == owner || *own == owner_root);
+            let in_tree = scan.tree.contains(&pid);
+            // #32770 is the classic file dialog. Win11 may host the picker in
+            // another class that is still owned by our window.
+            let score = if owned && class == "#32770" {
+                4
+            } else if owned {
+                3
+            } else if in_tree && class == "#32770" {
+                2
+            } else {
+                0
+            };
+            if score > scan.best_score {
+                scan.best = hwnd;
+                scan.best_score = score;
+            }
+        }
+        windows_core::BOOL::from(true)
+    }
+
+    let mut scan = Scan {
+        ours,
+        tree: app_process_tree(unsafe { GetCurrentProcessId() }),
+        baseline: baseline.iter().copied().collect(),
+        best: HWND::default(),
+        best_score: 0,
+    };
+    unsafe {
+        let _ = EnumWindows(Some(on_window), LPARAM(&mut scan as *mut Scan as isize));
+    }
+    if scan.best_score == 0 || scan.best.is_invalid() {
+        None
+    } else {
+        Some(scan.best)
+    }
+}
+
+#[cfg(windows)]
+fn app_window_covers(dialog: windows::Win32::Foundation::HWND, roots: &[windows::Win32::Foundation::HWND]) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetTopWindow, GetWindow, IsWindowVisible, GW_HWNDNEXT,
+    };
+
+    let mut cursor = unsafe { GetTopWindow(None) }.ok();
+    let mut guard = 0u8;
+    while let Some(hwnd) = cursor {
+        if hwnd.is_invalid() {
+            break;
+        }
+        if hwnd == dialog {
+            return false;
+        }
+        if roots.contains(&hwnd) && unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            return true;
+        }
+        cursor = unsafe { GetWindow(hwnd, GW_HWNDNEXT) }
+            .ok()
+            .filter(|next| !next.is_invalid());
+        guard += 1;
+        if guard > 80 {
+            break;
+        }
+    }
+    false
+}
+
+#[cfg(windows)]
+fn raise_file_dialog(hwnd: windows::Win32::Foundation::HWND) {
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow, SetWindowPos,
+        HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+    };
+
+    unsafe {
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+        );
+
+        let foreground = GetForegroundWindow();
+        let foreground_thread = GetWindowThreadProcessId(foreground, None);
+        let target_thread = GetWindowThreadProcessId(hwnd, None);
+        let current = GetCurrentThreadId();
+        let attach_foreground = foreground_thread != 0
+            && foreground_thread != current
+            && AttachThreadInput(current, foreground_thread, true).as_bool();
+        let attach_target = target_thread != 0
+            && target_thread != current
+            && target_thread != foreground_thread
+            && AttachThreadInput(current, target_thread, true).as_bool();
+        let _ = SetForegroundWindow(hwnd);
+        if attach_target {
+            let _ = AttachThreadInput(current, target_thread, false);
+        }
+        if attach_foreground {
+            let _ = AttachThreadInput(current, foreground_thread, false);
+        }
     }
 }
 

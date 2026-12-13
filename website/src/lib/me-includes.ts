@@ -25,6 +25,17 @@ export function parseMeIncludes(raw: string | null): MeInclude[] | "all" {
   return [...set];
 }
 
+/**
+ * What to request before the panel can leave its loading state.
+ * A year of usage and the event list stay off this path — they fill in after paint.
+ */
+export function paintMeIncludes(needed: MeInclude[] | "all"): MeInclude[] {
+  if (needed === "all" || needed.includes("usage") || needed.includes("events")) {
+    return ["shell"];
+  }
+  return needed;
+}
+
 export function meIncludesForDashboardPath(pathname: string): MeInclude[] | "all" {
   const path =
     pathname.length > 1 && pathname.endsWith("/")

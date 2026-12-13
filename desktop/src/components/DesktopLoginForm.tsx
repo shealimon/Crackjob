@@ -180,11 +180,8 @@ export function DesktopLoginForm({ prefs, onSuccess, onQuit }: Props) {
           <button
             type="button"
             className="ic-login-google"
-            disabled={pending}
-            title=""
-            onClick={() => {
-              // Google OAuth for desktop — wire up later.
-            }}
+            disabled
+            title="Google sign-in is unavailable"
           >
             <GoogleIcon />
             Continue with Google

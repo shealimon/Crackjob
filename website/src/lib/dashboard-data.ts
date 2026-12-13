@@ -5,7 +5,7 @@ import { dailyUsageByDay, listRecentAiUsage } from "@/lib/credits";
 import type { AiUsageEvent } from "@/lib/credits";
 import { getActiveDesktopSession, userPublicPayload } from "@/lib/desktop-session";
 import { planLabel } from "@/lib/plans";
-import { PROFILE_SELECT, toPublicProfile, type PublicProfile } from "@/lib/profile";
+import { PROFILE_SHELL_SELECT, toPublicProfile, type PublicProfile } from "@/lib/profile";
 import { prisma } from "@/lib/prisma";
 
 export type DashboardUser = {
@@ -94,7 +94,7 @@ export const getDashboardShell = cache(async () => {
     getActiveDesktopSession(userId),
     prisma.profile.findUnique({
       where: { userId },
-      select: PROFILE_SELECT,
+      select: PROFILE_SHELL_SELECT,
     }),
   ]);
   if (!raw) return clearSessionToLogin();

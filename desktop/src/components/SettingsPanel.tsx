@@ -6,6 +6,7 @@ import {
   FREE_EXPLORE_SOLVES,
   MEETING_AUDIO_LANGUAGE_OPTIONS,
   OUTPUT_LANGUAGE_OPTIONS,
+  RESUME_TEXT_MAX,
 } from "../lib/constants";
 import { parseResumeUpload, saveResumeText } from "../lib/api";
 import { quitApp } from "../lib/tauri";
@@ -39,7 +40,7 @@ const SHORTCUTS: { action: string; keys: string[]; icon: HotkeyIcon }[] = [
 ];
 
 const RESUME_ACCEPT =
-  ".pdf,.doc,.docx,.txt,.md,.markdown,.rtf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,application/rtf";
+  ".pdf,.doc,.docx,.txt,.md,.markdown,.rtf,.odt,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,text/plain,text/markdown,application/rtf,image/png,image/jpeg";
 
 function truncateLogin(value: string, max = 28) {
   if (value.length <= max) return value;
@@ -133,18 +134,26 @@ export function SettingsPanel({
       finishFileDialog();
       return;
     }
-    const onCancel = () => {
+    let finished = false;
+    const openedAt = performance.now();
+    const cleanup = () => {
       input.removeEventListener("cancel", onCancel);
       window.removeEventListener("focus", onFocus);
+    };
+    const end = () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
       finishFileDialog();
     };
+    const onCancel = () => end();
+    // The click can focus the window before the picker is on screen.
+    // Ignore that burst; a later focus means the picker closed.
     const onFocus = () => {
       window.setTimeout(() => {
-        input.removeEventListener("cancel", onCancel);
-        window.removeEventListener("focus", onFocus);
-        // onChange already ended the dialog if a file was chosen.
-        finishFileDialog();
-      }, 300);
+        if (performance.now() - openedAt < 600) return;
+        end();
+      }, 200);
     };
     input.addEventListener("cancel", onCancel);
     window.addEventListener("focus", onFocus);
@@ -155,8 +164,14 @@ export function SettingsPanel({
     finishFileDialog();
     setResumeUploading(true);
     void parseResumeUpload(prefs, file)
-      .then(({ text }) => {
+      .then(({ text, warning, truncated }) => {
         onPersist({ ...prefs, resumeText: text });
+        if (warning || truncated) {
+          window.alert(
+            warning ||
+              `Only the first ${RESUME_TEXT_MAX.toLocaleString()} characters were saved.`,
+          );
+        }
         if (prefs.token) {
           void saveResumeText(prefs, text).catch(() => undefined);
         }
@@ -257,12 +272,19 @@ export function SettingsPanel({
           <input
             type="range"
             className="ic-range"
-            min={0.25}
+            min={0}
             max={1}
             step={0.05}
-            value={prefs.overlayOpacity}
-            style={{ ["--range-progress" as string]: `${((prefs.overlayOpacity - 0.25) / 0.75) * 100}%` }}
-            onChange={(e) => onPersist({ ...prefs, overlayOpacity: Number(e.target.value) })}
+            value={Math.min(1, Math.max(0, prefs.overlayOpacity))}
+            style={{
+              ["--range-progress" as string]: `${Math.min(1, Math.max(0, prefs.overlayOpacity)) * 100}%`,
+            }}
+            onChange={(e) =>
+              onPersist({
+                ...prefs,
+                overlayOpacity: Math.min(1, Math.max(0, Number(e.target.value))),
+              })
+            }
           />
         </label>
 

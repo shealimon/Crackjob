@@ -35,7 +35,9 @@ fn silence_end_ms(speech_ms: u32) -> u32 {
         // "Yes," / "Okay," before constraint facts — 280ms split into yes + N is up to…
         520
     } else if speech_ms < 2_200 {
-        360
+        // Comma breath before "and how…" ("What is polymorphism, and how…").
+        // 360ms ended the clip on the first clause and the next take replaced it.
+        640
     } else if speech_ms < 7_000 {
         // Breath before "and regular synchronous…" after "async await" was splitting the ask.
         480

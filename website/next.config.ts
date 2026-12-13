@@ -14,6 +14,10 @@ const nextConfig: NextConfig = {
     "pdf-parse",
     "pdfjs-dist",
     "@napi-rs/canvas",
+    "jszip",
+    "tesseract.js",
+    "word-extractor",
+    "@tesseract.js-data/eng",
   ],
   async redirects() {
     const helpToGuide = [

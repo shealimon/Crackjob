@@ -1,5 +1,5 @@
 import type { AnalyzeResponse, Prefs, UserProfile } from "./types";
-import type { InterviewModeId } from "./constants";
+import { RESUME_TEXT_MAX, type InterviewModeId } from "./constants";
 import type { TaskContext } from "./taskSession";
 
 export class ApiError extends Error {
@@ -499,7 +499,7 @@ export async function fetchDeepgramGrant(
 export async function parseResumeUpload(
   prefs: Prefs,
   file: File,
-): Promise<{ text: string; truncated?: boolean; charCount: number }> {
+): Promise<{ text: string; truncated?: boolean; warning?: string; charCount: number }> {
   const headers: Record<string, string> = {};
   if (prefs.token) {
     headers.Authorization = `Bearer ${prefs.token}`;
@@ -515,7 +515,11 @@ export async function parseResumeUpload(
       headers,
       body: form,
     });
-    const uploadBody = await parseJson<{ error?: string }>(uploadRes);
+    const uploadBody = await parseJson<{
+      error?: string;
+      truncated?: boolean;
+      warning?: string;
+    }>(uploadRes);
     if (!uploadRes.ok) {
       throw new ApiError(uploadBody.error || "Could not upload resume", uploadRes.status);
     }
@@ -525,7 +529,8 @@ export async function parseResumeUpload(
     }
     return {
       text: synced.resumeText,
-      truncated: synced.resumeText.length >= 8000,
+      truncated: Boolean(uploadBody.truncated) || synced.resumeText.length >= RESUME_TEXT_MAX,
+      warning: uploadBody.warning,
       charCount: synced.charCount,
     };
   }
@@ -539,6 +544,7 @@ export async function parseResumeUpload(
   const body = await parseJson<{
     text?: string;
     truncated?: boolean;
+    warning?: string;
     charCount?: number;
     error?: string;
   }>(res);
@@ -550,6 +556,7 @@ export async function parseResumeUpload(
   return {
     text: body.text,
     truncated: body.truncated,
+    warning: body.warning,
     charCount: body.charCount ?? body.text.length,
   };
 }

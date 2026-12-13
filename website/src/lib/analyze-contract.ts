@@ -3,6 +3,7 @@ import { MODE_IDS } from "@/lib/constants";
 import {
   estimateBase64DecodedBytes,
   MAX_IMAGE_BASE64_CHARS,
+  RESUME_TEXT_MAX,
 } from "@/lib/request-limits";
 
 /** Soft budget for compact Interactive taskContext (not a full TaskSession dump). */
@@ -45,7 +46,7 @@ export const analyzeStreamRequestSchema = z
     codeLanguage: z.string().max(40).optional(),
     databaseLanguage: z.string().max(60).optional(),
     companyType: z.enum(["product", "service"]).optional(),
-    extraContext: z.string().max(8000).optional(),
+    extraContext: z.string().max(RESUME_TEXT_MAX).optional(),
     conversationContext: z.string().max(12000).optional(),
     documentContext: z.string().max(20000).optional(),
     documentName: z.string().max(200).optional(),

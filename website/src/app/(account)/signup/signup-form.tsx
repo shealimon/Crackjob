@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
 import { LoadingButton } from "@/components/loading-button";
 import { CrackMark } from "@/components/crack-logo";
+import { PasswordField } from "@/components/password-field";
 import { useToast } from "@/components/toast";
+
+const GOOGLE_AUTH_DISABLED = true;
 
 function GoogleGlyph({ className = "size-5" }: { className?: string }) {
   return (
@@ -40,19 +42,8 @@ export function SignupForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
-  const [googlePending, setGooglePending] = useState(false);
 
   const canSubmit = email.trim().length > 0 && password.length >= 8;
-
-  async function onGoogle() {
-    setGooglePending(true);
-    try {
-      await signIn("google", { callbackUrl: "/dashboard" });
-    } catch {
-      toast("Could not continue with Google.", "error");
-      setGooglePending(false);
-    }
-  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -109,11 +100,9 @@ export function SignupForm() {
       <div className="mt-8 w-full space-y-4">
         <LoadingButton
           type="button"
-          loading={googlePending}
-          loadingText="Connecting…"
-          onClick={() => void onGoogle()}
-          disabled={pending}
-          className="w-full rounded-2xl bg-[#1c1c1c] px-5 py-3.5 text-[15px] font-medium text-white transition hover:bg-[#252525] disabled:opacity-60"
+          disabled={GOOGLE_AUTH_DISABLED || pending}
+          title="Google sign-up is unavailable"
+          className="w-full cursor-not-allowed rounded-2xl bg-[#1c1c1c] px-5 py-3.5 text-[15px] font-medium text-white/45 disabled:opacity-60"
         >
           <GoogleGlyph />
           Google
@@ -134,19 +123,18 @@ export function SignupForm() {
             autoComplete="email"
             required
             value={email}
-            disabled={pending || googlePending}
+            disabled={pending}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="Email address"
             className={fieldClass}
           />
-          <input
-            type="password"
+          <PasswordField
             name="password"
             autoComplete="new-password"
             required
             minLength={8}
             value={password}
-            disabled={pending || googlePending}
+            disabled={pending}
             onChange={(event) => setPassword(event.target.value)}
             placeholder="Password"
             className={fieldClass}
@@ -156,7 +144,7 @@ export function SignupForm() {
             type="submit"
             loading={pending}
             loadingText="Creating account…"
-            disabled={!canSubmit || googlePending}
+            disabled={!canSubmit}
             className={`w-full rounded-2xl px-5 py-3.5 text-[15px] font-semibold transition disabled:cursor-not-allowed ${
               canSubmit
                 ? "btn-meet hover:scale-[1.01] active:scale-[0.99]"

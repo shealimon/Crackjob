@@ -3,7 +3,7 @@ import { getActiveDesktopSession, userPublicPayload } from "@/lib/desktop-sessio
 import type { MeInclude } from "@/lib/me-includes";
 import { ME_INCLUDE_ALL } from "@/lib/me-includes";
 import { planLabel } from "@/lib/plans";
-import { PROFILE_SELECT, toPublicProfile } from "@/lib/profile";
+import { PROFILE_SHELL_SELECT, toPublicProfile } from "@/lib/profile";
 import { prisma } from "@/lib/prisma";
 
 export const DASHBOARD_USAGE_DAYS = 371;
@@ -20,37 +20,30 @@ export async function buildMePayload(
   source: "web" | "desktop",
 ) {
   const want = resolvedIncludes(includes);
-  const needShell =
-    want.has("shell") ||
-    want.has("usage") ||
-    want.has("events") ||
-    want.has("payments");
 
-  const user = needShell ? await userPublicPayload(userId) : null;
-  if (!user) {
-    return { error: "Not signed in" as const, status: 401 as const };
-  }
-
-  const [desktop, usageByDay, usageEvents, profile, paymentRows] =
+  // One round trip wave. Usage used to wait until the user row returned, which
+  // stacked a remote DB RTT on top of the year-long aggregate.
+  const [user, desktop, usageByDay, usageEvents, profile, paymentRows] =
     await Promise.all([
+      userPublicPayload(userId, { fresh: false }),
       want.has("shell")
-        ? getActiveDesktopSession(user.id)
+        ? getActiveDesktopSession(userId)
         : Promise.resolve(null),
       want.has("usage")
-        ? dailyUsageByDay(user.id, DASHBOARD_USAGE_DAYS)
+        ? dailyUsageByDay(userId, DASHBOARD_USAGE_DAYS)
         : Promise.resolve([]),
       want.has("events")
-        ? listRecentAiUsage(user.id, DASHBOARD_USAGE_EVENTS)
+        ? listRecentAiUsage(userId, DASHBOARD_USAGE_EVENTS)
         : Promise.resolve([]),
       want.has("shell")
         ? prisma.profile.findUnique({
-            where: { userId: user.id },
-            select: PROFILE_SELECT,
+            where: { userId },
+            select: PROFILE_SHELL_SELECT,
           })
         : Promise.resolve(null),
       want.has("payments")
         ? prisma.payment.findMany({
-            where: { userId: user.id, status: "paid" },
+            where: { userId, status: "paid" },
             orderBy: { createdAt: "desc" },
             take: 50,
             select: {
@@ -67,6 +60,10 @@ export async function buildMePayload(
           })
         : Promise.resolve([]),
     ]);
+
+  if (!user) {
+    return { error: "Not signed in" as const, status: 401 as const };
+  }
 
   return {
     body: {

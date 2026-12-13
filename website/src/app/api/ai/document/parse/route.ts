@@ -3,6 +3,7 @@ import { json, optionsCors } from "@/lib/http";
 import {
   isSupportedDocumentFilename,
   parseDocumentFile,
+  unsupportedResumeTypeMessage,
 } from "@/lib/resume-parse";
 
 export const runtime = "nodejs";
@@ -29,13 +30,7 @@ export async function POST(request: Request) {
 
   const filename = entry.name?.trim() || "document.pdf";
   if (!isSupportedDocumentFilename(filename)) {
-    return json(
-      {
-        error:
-          "Unsupported file type. Attach PDF, DOC, DOCX, TXT, MD, or RTF.",
-      },
-      { status: 400 },
-    );
+    return json({ error: unsupportedResumeTypeMessage() }, { status: 400 });
   }
 
   try {
@@ -44,8 +39,11 @@ export async function POST(request: Request) {
     return json({
       text: parsed.text,
       truncated: parsed.truncated,
+      warning: parsed.warning,
       filename,
       charCount: parsed.text.length,
+      pages: parsed.pages,
+      method: parsed.method,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not parse document";

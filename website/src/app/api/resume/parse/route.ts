@@ -1,6 +1,12 @@
 import { requireUser } from "@/lib/api-auth";
 import { json, optionsCors } from "@/lib/http";
-import { isSupportedResumeFilename, parseResumeFile } from "@/lib/resume-parse";
+import {
+  isSupportedResumeFilename,
+  parseResumeFile,
+  unsupportedResumeTypeMessage,
+} from "@/lib/resume-parse";
+
+export const runtime = "nodejs";
 
 export function OPTIONS() {
   return optionsCors();
@@ -24,13 +30,7 @@ export async function POST(request: Request) {
 
   const filename = entry.name?.trim() || "resume.pdf";
   if (!isSupportedResumeFilename(filename)) {
-    return json(
-      {
-        error:
-          "Unsupported file type. Upload PDF, DOC, DOCX, TXT, MD, or RTF — or paste your resume.",
-      },
-      { status: 400 },
-    );
+    return json({ error: unsupportedResumeTypeMessage() }, { status: 400 });
   }
 
   try {
@@ -39,8 +39,11 @@ export async function POST(request: Request) {
     return json({
       text: parsed.text,
       truncated: parsed.truncated,
+      warning: parsed.warning,
       filename,
       charCount: parsed.text.length,
+      pages: parsed.pages,
+      method: parsed.method,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not parse resume";

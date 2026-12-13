@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { LoadingButton } from "@/components/loading-button";
 import { CrackMark } from "@/components/crack-logo";
+import { PasswordField } from "@/components/password-field";
 import { useToast } from "@/components/toast";
+
+const GOOGLE_AUTH_DISABLED = true;
 
 function GoogleIcon({ className = "size-5" }: { className?: string }) {
   return (
@@ -47,7 +49,6 @@ export function LoginForm() {
   const [email, setEmail] = useState(prefillEmail);
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
-  const [googlePending, setGooglePending] = useState(false);
   const [resending, setResending] = useState(false);
   const [needsResend, setNeedsResend] = useState(justSignedUp);
 
@@ -107,16 +108,6 @@ export function LoginForm() {
     }
   }
 
-  async function onGoogle() {
-    setGooglePending(true);
-    try {
-      await signIn("google", { callbackUrl });
-    } catch {
-      setGooglePending(false);
-      toast("Google sign-in is unavailable right now.", "error");
-    }
-  }
-
   async function resendVerification() {
     if (!email.trim()) {
       toast("Enter your email first.", "error");
@@ -157,11 +148,9 @@ export function LoginForm() {
       <div className="mt-8 w-full space-y-3">
         <LoadingButton
           type="button"
-          loading={googlePending}
-          loadingText="Redirecting…"
-          onClick={() => void onGoogle()}
-          disabled={pending}
-          className="w-full rounded-xl bg-[#1a1a1a] px-5 py-3.5 text-[15px] font-medium text-white transition hover:bg-[#222] disabled:opacity-60"
+          disabled={GOOGLE_AUTH_DISABLED || pending}
+          title="Google sign-in is unavailable"
+          className="w-full cursor-not-allowed rounded-xl bg-[#1a1a1a] px-5 py-3.5 text-[15px] font-medium text-white/45 disabled:opacity-60"
         >
           <GoogleIcon />
           Google
@@ -183,19 +172,18 @@ export function LoginForm() {
             required
             placeholder="Email address"
             value={email}
-            disabled={pending || googlePending}
+            disabled={pending}
             onChange={(event) => setEmail(event.target.value)}
             className={fieldClass}
           />
-          <input
-            type="password"
+          <PasswordField
             name="password"
             autoComplete="current-password"
             required
             minLength={8}
             placeholder="Password"
             value={password}
-            disabled={pending || googlePending}
+            disabled={pending}
             onChange={(event) => setPassword(event.target.value)}
             className={fieldClass}
           />
@@ -204,7 +192,7 @@ export function LoginForm() {
             type="submit"
             loading={pending}
             loadingText="Signing in…"
-            disabled={!canSubmit || googlePending}
+            disabled={!canSubmit}
             className={`w-full rounded-xl px-5 py-3.5 text-[15px] font-semibold transition disabled:cursor-not-allowed ${
               canSubmit
                 ? "btn-meet"

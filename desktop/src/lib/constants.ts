@@ -13,6 +13,9 @@ export type InterviewModeId =
 
 export const LOW_CREDITS_WARNING = 2000;
 
+/** Must match website `RESUME_TEXT_MAX` in request-limits.ts. Explicit storage ceiling. */
+export const RESUME_TEXT_MAX = 100_000;
+
 /** Dev → localhost; release build → live site (override with VITE_API_URL).
  * Use apex crackjob.co — www 308-redirects and WebView POST login fails ("Failed to fetch"). */
 export const DEFAULT_API_URL = (

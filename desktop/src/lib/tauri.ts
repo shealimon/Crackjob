@@ -225,3 +225,12 @@ export async function moveAppWindows(dx: number, dy: number) {
 export async function quitApp() {
   return invoke<void>("quit_app");
 }
+
+/** Drop always-on-top on toolbar and output so the native file picker is visible. */
+export async function prepareFileDialog() {
+  return invoke<void>("prepare_file_dialog");
+}
+
+export async function finishFileDialog() {
+  return invoke<void>("finish_file_dialog");
+}

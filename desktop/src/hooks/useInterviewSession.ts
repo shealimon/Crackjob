@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
-import { DEMO_USER, FREE_LIMIT_UPGRADE_MSG, FREE_PARTIAL_UPGRADE_MSG } from "../lib/constants";
+import {
+  DEMO_USER,
+  FREE_LIMIT_UPGRADE_MSG,
+  FREE_PARTIAL_UPGRADE_MSG,
+  RESUME_TEXT_MAX,
+} from "../lib/constants";
 import {
   analyzeQuestionStream,
   ApiError,
@@ -460,7 +465,7 @@ export function useInterviewSession() {
         !current.resumeText.trim() ||
         cloud.resumeText.length > current.resumeText.trim().length + 200
       ) {
-        const merged = { ...current, resumeText: cloud.resumeText.slice(0, 8000) };
+        const merged = { ...current, resumeText: cloud.resumeText.slice(0, RESUME_TEXT_MAX) };
         setPrefs(merged);
         prefsRef.current = merged;
         await savePrefs(merged);
@@ -989,8 +994,8 @@ export function useInterviewSession() {
         !isInteractiveSolve &&
         (isVoiceTurn || (questionForResume && shouldAttachResumeForQuestion(questionForResume)));
       const resumeContext = attachResume
-        ? resume.length > 8000
-          ? resume.slice(0, 8000)
+        ? resume.length > RESUME_TEXT_MAX
+          ? resume.slice(0, RESUME_TEXT_MAX)
           : resume
         : undefined;
       const analyzeInput = {

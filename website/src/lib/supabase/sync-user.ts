@@ -9,31 +9,88 @@ export type SyncedAuthUser = {
   name: string | null;
 };
 
-async function profileDisplayName(userId: string) {
-  const profile = await prisma.profile.findUnique({
-    where: { userId },
-    select: { firstName: true, lastName: true },
+const loginUserSelect = {
+  id: true,
+  email: true,
+  emailVerified: true,
+  profile: { select: { firstName: true, lastName: true } },
+  subscription: { select: { userId: true } },
+} as const;
+
+export type LoginUserRow = {
+  id: string;
+  email: string | null;
+  emailVerified: Date | null;
+  profile: { firstName: string | null; lastName: string | null } | null;
+  subscription: { userId: string } | null;
+};
+
+/** Lookup used in parallel with Supabase password check — do not add writes here. */
+export function findLoginUserByEmail(email: string) {
+  return prisma.user.findUnique({
+    where: { email },
+    select: loginUserSelect,
   });
-  return displayNameFromProfile(profile);
 }
 
-async function upsertProfileFirstName(userId: string, firstName: string | null) {
-  if (!firstName) return;
-  const existing = await prisma.profile.findUnique({
-    where: { userId },
-    select: { firstName: true },
+function queueLoginBookkeeping(
+  row: LoginUserRow,
+  email: string,
+  emailVerified: Date | null,
+  name: string | null,
+) {
+  const jobs: Promise<unknown>[] = [];
+  const emailChanged = (row.email ?? "").toLowerCase() !== email;
+  const shouldStampVerified = !row.emailVerified && Boolean(emailVerified);
+
+  if (emailChanged || shouldStampVerified) {
+    jobs.push(
+      prisma.user.update({
+        where: { id: row.id },
+        data: {
+          ...(emailChanged ? { email } : {}),
+          ...(shouldStampVerified ? { emailVerified } : {}),
+        },
+      }),
+    );
+  }
+
+  if (name && !row.profile?.firstName?.trim()) {
+    jobs.push(
+      prisma.profile.upsert({
+        where: { userId: row.id },
+        create: { userId: row.id, firstName: name },
+        update: { firstName: name },
+      }),
+    );
+  }
+
+  if (jobs.length === 0) return;
+  void Promise.all(jobs).catch((err) => {
+    console.error("[auth] background user sync failed", err);
   });
-  if (existing?.firstName?.trim()) return;
-  await prisma.profile.upsert({
-    where: { userId },
-    create: { userId, firstName },
-    update: { firstName },
-  });
+}
+
+async function finishExistingLogin(
+  row: LoginUserRow,
+  email: string,
+  emailVerified: Date | null,
+  name: string | null,
+): Promise<SyncedAuthUser> {
+  if (!row.profile || !row.subscription) {
+    await ensureUserBundle(row.id);
+  }
+  queueLoginBookkeeping(row, email, emailVerified, name);
+  return {
+    id: row.id,
+    email,
+    name: displayNameFromProfile(row.profile) || name,
+  };
 }
 
 export async function syncPrismaUserFromSupabase(
   authUser: SupabaseUser,
-  options?: { name?: string | null },
+  options?: { name?: string | null; existing?: LoginUserRow | null },
 ): Promise<SyncedAuthUser> {
   const email = authUser.email?.toLowerCase();
   if (!email) {
@@ -51,73 +108,32 @@ export async function syncPrismaUserFromSupabase(
     ? istWallClockDate(new Date(authUser.email_confirmed_at))
     : null;
 
-  const existing = await prisma.user.findUnique({
-    where: { id: authUser.id },
-    select: {
-      id: true,
-      email: true,
-      emailVerified: true,
-      profile: { select: { userId: true, firstName: true, lastName: true } },
-      subscription: { select: { userId: true } },
-    },
-  });
+  const lookedUpByEmail = Boolean(options && "existing" in options);
+  let existing = lookedUpByEmail ? (options?.existing ?? null) : null;
 
-  if (existing) {
-    const nextVerified = emailVerified ?? existing.emailVerified;
-    const metaChanged =
-      existing.email !== email ||
-      (existing.emailVerified?.getTime() ?? null) !== (nextVerified?.getTime() ?? null);
-
-    if (metaChanged) {
-      await prisma.user.update({
-        where: { id: authUser.id },
-        data: {
-          email,
-          emailVerified: nextVerified,
-        },
-      });
-    }
-
-    if (!existing.profile || !existing.subscription) {
-      await ensureUserBundle(authUser.id);
-    }
-    await upsertProfileFirstName(authUser.id, name);
-
-    const displayName =
-      displayNameFromProfile(existing.profile) || name || (await profileDisplayName(authUser.id));
-    return { id: existing.id, email, name: displayName };
+  if (!lookedUpByEmail) {
+    existing = await prisma.user.findUnique({
+      where: { id: authUser.id },
+      select: loginUserSelect,
+    });
   }
 
-  const byEmail = await prisma.user.findUnique({
-    where: { email },
-    select: {
-      id: true,
-      emailVerified: true,
-      profile: { select: { userId: true, firstName: true, lastName: true } },
-      subscription: { select: { userId: true } },
-    },
-  });
+  if (existing) {
+    return finishExistingLogin(existing, email, emailVerified, name);
+  }
 
-  if (byEmail && byEmail.id !== authUser.id) {
-    const nextVerified = emailVerified ?? byEmail.emailVerified;
-    const metaChanged =
-      (byEmail.emailVerified?.getTime() ?? null) !== (nextVerified?.getTime() ?? null);
-
-    if (metaChanged) {
-      await prisma.user.update({
-        where: { id: byEmail.id },
-        data: { emailVerified: nextVerified },
-      });
-    }
-
-    if (!byEmail.profile || !byEmail.subscription) {
-      await ensureUserBundle(byEmail.id);
-    }
-    await upsertProfileFirstName(byEmail.id, name);
-
-    const displayName =
-      displayNameFromProfile(byEmail.profile) || name || (await profileDisplayName(byEmail.id));
-    return { id: byEmail.id, email, name: displayName };
+  if (lookedUpByEmail) {
+    const byId = await prisma.user.findUnique({
+      where: { id: authUser.id },
+      select: loginUserSelect,
+    });
+    if (byId) return finishExistingLogin(byId, email, emailVerified, name);
+  } else {
+    const byEmail = await prisma.user.findUnique({
+      where: { email },
+      select: loginUserSelect,
+    });
+    if (byEmail) return finishExistingLogin(byEmail, email, emailVerified, name);
   }
 
   await prisma.user.create({
