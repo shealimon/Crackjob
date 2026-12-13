@@ -823,6 +823,8 @@ fn set_toolbar_window_expanded(
             *slot = logical_width;
         }
     }
+    stealth::set_main_host_opaque(login_mode);
+    stealth::apply_webview_background(&main);
 
     if let Some(state) = app.try_state::<AppState>() {
         *state
@@ -942,29 +944,7 @@ fn finish_file_dialog(app: AppHandle) {
 
 fn configure_webview(window: &tauri::WebviewWindow) {
     disable_browser_accelerators(window);
-    #[cfg(windows)]
-    {
-        let _ = window.with_webview(|webview| {
-            use webview2_com::Microsoft::Web::WebView2::Win32::{
-                COREWEBVIEW2_COLOR, ICoreWebView2Controller2,
-            };
-            use windows::core::Interface;
-
-            unsafe {
-                let Ok(controller) = webview.controller().cast::<ICoreWebView2Controller2>() else {
-                    return;
-                };
-                // Clear WebView fill so the desktop shows through the glass UI.
-                let clear = COREWEBVIEW2_COLOR {
-                    R: 0,
-                    G: 0,
-                    B: 0,
-                    A: 0,
-                };
-                let _ = controller.SetDefaultBackgroundColor(clear);
-            }
-        });
-    }
+    stealth::apply_webview_background(window);
 }
 
 fn disable_browser_accelerators(window: &tauri::WebviewWindow) {
@@ -1457,7 +1437,6 @@ pub fn run() {
                 if let Err(error) = stealth::harden_overlay(&main) {
                     eprintln!("[stealth] main harden failed: {error}");
                 }
-                configure_webview(&main);
                 // MSI / no token → first paint is login. Size tall+centered up front so the
                 // form isn't clipped inside the 64px toolbar strip before JS expands.
                 let needs_login = prefs
@@ -1465,6 +1444,8 @@ pub fn run() {
                     .as_ref()
                     .map(|t| t.trim().is_empty())
                     .unwrap_or(true);
+                stealth::set_main_host_opaque(needs_login);
+                configure_webview(&main);
                 if needs_login {
                     if let Some(state) = app.try_state::<AppState>() {
                         state.toolbar_login_mode.store(true, Ordering::SeqCst);

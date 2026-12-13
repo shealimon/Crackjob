@@ -23,6 +23,13 @@ static FILE_DIALOG_GENERATION: AtomicU64 = AtomicU64::new(0);
 #[cfg(windows)]
 static SHOW_DESKTOP_OWNER: AtomicIsize = AtomicIsize::new(0);
 
+/// Login paints a normal opaque window. Toolbar and overlay stay clear for glass.
+static MAIN_HOST_OPAQUE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_main_host_opaque(opaque: bool) {
+    MAIN_HOST_OPAQUE.store(opaque, Ordering::SeqCst);
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StealthStatus {
@@ -354,8 +361,8 @@ fn clear_dwm_capture_exclusion(hwnd: windows::Win32::Foundation::HWND) {
 
 #[cfg(windows)]
 fn refresh_webview_transparency(window: &WebviewWindow) {
-    // Glass host: A=0 so CSS frosted panels show the desktop, not a solid fill.
-    let _ = window.with_webview(|webview| {
+    let opaque = window.label() == "main" && MAIN_HOST_OPAQUE.load(Ordering::SeqCst);
+    let _ = window.with_webview(move |webview| {
         use webview2_com::Microsoft::Web::WebView2::Win32::{
             COREWEBVIEW2_COLOR, ICoreWebView2Controller2,
         };
@@ -365,15 +372,29 @@ fn refresh_webview_transparency(window: &WebviewWindow) {
             let Ok(controller) = webview.controller().cast::<ICoreWebView2Controller2>() else {
                 return;
             };
-            let clear = COREWEBVIEW2_COLOR {
-                R: 0,
-                G: 0,
-                B: 0,
-                A: 0,
+            // Login: opaque #161412. Glass host: A=0 so panels show the desktop.
+            let color = if opaque {
+                COREWEBVIEW2_COLOR {
+                    R: 0x16,
+                    G: 0x14,
+                    B: 0x12,
+                    A: 255,
+                }
+            } else {
+                COREWEBVIEW2_COLOR {
+                    R: 0,
+                    G: 0,
+                    B: 0,
+                    A: 0,
+                }
             };
-            let _ = controller.SetDefaultBackgroundColor(clear);
+            let _ = controller.SetDefaultBackgroundColor(color);
         }
     });
+}
+
+pub fn apply_webview_background(window: &WebviewWindow) {
+    refresh_webview_transparency(window);
 }
 
 #[cfg(not(windows))]

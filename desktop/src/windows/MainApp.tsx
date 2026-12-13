@@ -205,6 +205,11 @@ export function MainApp() {
     void emit("overlay-opacity", { opacity: prefs.overlayOpacity });
   }, [prefs?.overlayOpacity]);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle("login-mode", needsLogin);
+    document.body.classList.toggle("login-mode", needsLogin);
+  }, [needsLogin]);
+
   // Login form needs a tall centered panel; default main window is a top toolbar strip.
   // Rust setup already sizes for login when token is missing; reassert here in case
   // WebView paint raced ahead of the first invoke (common on cold MSI launch).

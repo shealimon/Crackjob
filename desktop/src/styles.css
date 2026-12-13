@@ -60,6 +60,13 @@ html.overlay-mode,
   background: transparent;
 }
 
+html.login-mode,
+html.login-mode body,
+html.login-mode #root,
+html.login-mode .ic-login {
+  background: #161412;
+}
+
 button {
   font: inherit;
   cursor: pointer;
@@ -113,7 +120,7 @@ html.stealth-local-cursor * {
   padding: 0;
   overflow: hidden;
   color: #ffffff;
-  background: transparent;
+  background: #161412;
   border: 1px solid rgba(255, 255, 255, 0.16);
   font-family: "DM Sans", "Segoe UI", system-ui, sans-serif;
   user-select: none;
