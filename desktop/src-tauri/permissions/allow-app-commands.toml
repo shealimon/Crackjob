@@ -36,4 +36,5 @@ commands.allow = [
   "list_unsynced_interview_entries",
   "prepare_file_dialog",
   "finish_file_dialog",
+  "pick_resume_file",
 ]

@@ -243,6 +243,11 @@ const password = toResumeUserError(
   "fallback",
 );
 assert(/password-protected/.test(password.message), "password-protected PDF is explained");
+const missingModule = toResumeUserError(
+  new Error("Cannot find module 'pdfjs-dist/package.json'"),
+  "Could not read this resume.",
+);
+assert(missingModule.message === "Could not read this resume.", "module paths stay off the alert");
 
 assert(!isSupportedResumeFilename("resume.exe"), "exe is rejected");
 assert(isSupportedResumeFilename("cv.ODT"), "odt is accepted");

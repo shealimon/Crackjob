@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   CODE_LANGUAGE_OPTIONS,
   COMPANY_TYPE_OPTIONS,
@@ -9,7 +9,7 @@ import {
   RESUME_TEXT_MAX,
 } from "../lib/constants";
 import { parseResumeUpload, saveResumeText } from "../lib/api";
-import { quitApp } from "../lib/tauri";
+import { pickResumeFile, quitApp } from "../lib/tauri";
 import { HotkeyGlyph, Kbd, type HotkeyIcon } from "./Kbd";
 import { SelectField } from "./SelectField";
 import type { Prefs, UserProfile } from "../lib/types";
@@ -38,9 +38,6 @@ const SHORTCUTS: { action: string; keys: string[]; icon: HotkeyIcon }[] = [
   { action: "Move Down", keys: ["Ctrl", "↓"], icon: "moveDown" },
   { action: "Move Right", keys: ["Ctrl", "→"], icon: "moveRight" },
 ];
-
-const RESUME_ACCEPT =
-  ".pdf,.doc,.docx,.txt,.md,.markdown,.rtf,.odt,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,text/plain,text/markdown,application/rtf,image/png,image/jpeg";
 
 function truncateLogin(value: string, max = 28) {
   if (value.length <= max) return value;
@@ -116,7 +113,6 @@ export function SettingsPanel({
   onFileDialogStart,
   onFileDialogEnd,
 }: Props) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [resumeUploading, setResumeUploading] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const loginLabel = truncateLogin(user.email || user.name || "candidate");
@@ -127,41 +123,7 @@ export function SettingsPanel({
     void onFileDialogEnd?.();
   };
 
-  const openResumePicker = async () => {
-    await onFileDialogStart?.();
-    const input = fileInputRef.current;
-    if (!input) {
-      finishFileDialog();
-      return;
-    }
-    let finished = false;
-    const openedAt = performance.now();
-    const cleanup = () => {
-      input.removeEventListener("cancel", onCancel);
-      window.removeEventListener("focus", onFocus);
-    };
-    const end = () => {
-      if (finished) return;
-      finished = true;
-      cleanup();
-      finishFileDialog();
-    };
-    const onCancel = () => end();
-    // The click can focus the window before the picker is on screen.
-    // Ignore that burst; a later focus means the picker closed.
-    const onFocus = () => {
-      window.setTimeout(() => {
-        if (performance.now() - openedAt < 600) return;
-        end();
-      }, 200);
-    };
-    input.addEventListener("cancel", onCancel);
-    window.addEventListener("focus", onFocus);
-    input.click();
-  };
-
   const handleResumeFile = (file: File) => {
-    finishFileDialog();
     setResumeUploading(true);
     void parseResumeUpload(prefs, file)
       .then(({ text, warning, truncated }) => {
@@ -181,8 +143,26 @@ export function SettingsPanel({
       })
       .finally(() => {
         setResumeUploading(false);
-        if (fileInputRef.current) fileInputRef.current.value = "";
       });
+  };
+
+  const openResumePicker = async () => {
+    await onFileDialogStart?.();
+    try {
+      const file = await pickResumeFile();
+      if (!file) return;
+      handleResumeFile(file);
+    } catch (err) {
+      const message =
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : "Could not open the file picker";
+      window.alert(message);
+    } finally {
+      finishFileDialog();
+    }
   };
 
   return (
@@ -300,18 +280,6 @@ export function SettingsPanel({
             </span>
           </div>
           <div className="ic-resume-actions">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept={RESUME_ACCEPT}
-              className="ic-resume-file-input"
-              tabIndex={-1}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                handleResumeFile(file);
-              }}
-            />
             <button
               type="button"
               className="ic-panel-btn ic-resume-upload-btn"

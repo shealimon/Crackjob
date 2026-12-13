@@ -1366,6 +1366,206 @@ pub fn finish_file_dialog(app: &AppHandle) {
     restore_window_stack_after_file_dialog(app);
 }
 
+#[derive(Serialize)]
+pub struct PickedResumeFile {
+    pub name: String,
+    pub mime: String,
+    pub base64: String,
+}
+
+const RESUME_PICK_MAX_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Open a real Windows file dialog and return the chosen resume.
+/// The WebView file input was dropping PDF selections: its focus handler
+/// closed the picker before the change event, so the upload never started.
+pub fn pick_resume_file(app: &AppHandle) -> Result<Option<PickedResumeFile>, String> {
+    #[cfg(windows)]
+    {
+        prepare_file_dialog(app);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let app_ui = app.clone();
+        let queued = app.run_on_main_thread(move || {
+            let _ = tx.send(show_resume_dialog(&app_ui));
+        });
+        if let Err(err) = queued {
+            finish_file_dialog(app);
+            return Err(format!("Could not open the file picker ({err})"));
+        }
+        let result = rx
+            .recv()
+            .unwrap_or_else(|_| Err("Could not open the file picker".to_string()));
+        finish_file_dialog(app);
+        return result;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("Resume upload is only available on Windows.".into())
+    }
+}
+
+#[cfg(windows)]
+fn show_resume_dialog(app: &AppHandle) -> Result<Option<PickedResumeFile>, String> {
+    use base64::Engine;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, IFileOpenDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR,
+        FOS_PATHMUSTEXIST, FILEOPENDIALOGOPTIONS, SIGDN_FILESYSPATH,
+    };
+    use windows::core::PCWSTR;
+
+    unsafe {
+        // The UI thread is already STA because of WebView2. S_FALSE means that.
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
+                .map_err(|err| format!("Could not open the file picker ({err})"))?;
+
+        let current = dialog
+            .GetOptions()
+            .map_err(|err| format!("Could not open the file picker ({err})"))?;
+        dialog
+            .SetOptions(FILEOPENDIALOGOPTIONS(
+                current.0
+                    | FOS_FORCEFILESYSTEM.0
+                    | FOS_FILEMUSTEXIST.0
+                    | FOS_PATHMUSTEXIST.0
+                    | FOS_NOCHANGEDIR.0,
+            ))
+            .map_err(|err| format!("Could not open the file picker ({err})"))?;
+
+        let resume_name = wide("Resume / CV");
+        let resume_spec =
+            wide("*.pdf;*.doc;*.docx;*.txt;*.md;*.markdown;*.rtf;*.odt;*.png;*.jpg;*.jpeg");
+        let pdf_name = wide("PDF");
+        let pdf_spec = wide("*.pdf");
+        let all_name = wide("All files");
+        let all_spec = wide("*.*");
+        let filters = [
+            COMDLG_FILTERSPEC {
+                pszName: PCWSTR(resume_name.as_ptr()),
+                pszSpec: PCWSTR(resume_spec.as_ptr()),
+            },
+            COMDLG_FILTERSPEC {
+                pszName: PCWSTR(pdf_name.as_ptr()),
+                pszSpec: PCWSTR(pdf_spec.as_ptr()),
+            },
+            COMDLG_FILTERSPEC {
+                pszName: PCWSTR(all_name.as_ptr()),
+                pszSpec: PCWSTR(all_spec.as_ptr()),
+            },
+        ];
+        dialog
+            .SetFileTypes(&filters)
+            .map_err(|err| format!("Could not open the file picker ({err})"))?;
+        let _ = dialog.SetFileTypeIndex(1);
+        let title = wide("Upload Resume / CV");
+        let _ = dialog.SetTitle(PCWSTR(title.as_ptr()));
+
+        let owner = main_dialog_owner(app);
+        eprintln!("[resume] file dialog open");
+        if let Err(err) = dialog.Show(owner) {
+            if dialog_cancelled(&err) {
+                eprintln!("[resume] file dialog cancelled");
+                return Ok(None);
+            }
+            return Err(format!("Could not open the file picker ({err})"));
+        }
+
+        let item = dialog
+            .GetResult()
+            .map_err(|_| "Could not read the selected file.".to_string())?;
+        let display = item
+            .GetDisplayName(SIGDN_FILESYSPATH)
+            .map_err(|_| "Could not read the selected file.".to_string())?;
+        let path = display
+            .to_string()
+            .map_err(|_| "Could not read the selected file.".to_string())?;
+        CoTaskMemFree(Some(display.0 as *const core::ffi::c_void));
+
+        let name = std::path::Path::new(&path)
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "resume.pdf".to_string());
+        let ext = std::path::Path::new(&name)
+            .extension()
+            .map(|s| s.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        if !matches!(
+            ext.as_str(),
+            "pdf" | "doc" | "docx" | "txt" | "md" | "markdown" | "rtf" | "odt" | "png" | "jpg" | "jpeg"
+        ) {
+            return Err(
+                "Unsupported file type. Choose a PDF, DOC, DOCX, TXT, MD, RTF, ODT, or PNG/JPG."
+                    .into(),
+            );
+        }
+
+        let meta = std::fs::metadata(&path).map_err(|_| "Could not read the selected file.".to_string())?;
+        if !meta.is_file() {
+            return Err("Choose a file, not a folder.".into());
+        }
+        if meta.len() == 0 {
+            return Err("This file is empty.".into());
+        }
+        if meta.len() > RESUME_PICK_MAX_BYTES {
+            return Err("This file is too large (max 8 MB).".into());
+        }
+        let bytes = std::fs::read(&path).map_err(|_| "Could not read the selected file.".to_string())?;
+        eprintln!("[resume] picked {name} ({} bytes)", bytes.len());
+        Ok(Some(PickedResumeFile {
+            mime: mime_for_resume_ext(&ext).to_string(),
+            name,
+            base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+        }))
+    }
+}
+
+#[cfg(windows)]
+fn wide(value: &str) -> Vec<u16> {
+    value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(windows)]
+fn dialog_cancelled(err: &windows::core::Error) -> bool {
+    // HRESULT_FROM_WIN32(ERROR_CANCELLED)
+    err.code().0 == 0x8007_04C7u32 as i32
+}
+
+#[cfg(windows)]
+fn main_dialog_owner(
+    app: &AppHandle,
+) -> Option<windows::Win32::Foundation::HWND> {
+    let window = app.get_webview_window("main")?;
+    let hwnd = hwnd_of(&window).ok()?;
+    let root = affinity_target(hwnd);
+    if root.is_invalid() {
+        None
+    } else {
+        Some(root)
+    }
+}
+
+fn mime_for_resume_ext(ext: &str) -> &'static str {
+    match ext {
+        "pdf" => "application/pdf",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "txt" | "md" | "markdown" => "text/plain",
+        "rtf" => "application/rtf",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        _ => "application/octet-stream",
+    }
+}
+
 fn set_one_window_topmost(app: &AppHandle, label: &str, enabled: bool) {
     let Some(window) = app.get_webview_window(label) else {
         return;

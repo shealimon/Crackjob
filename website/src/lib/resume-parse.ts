@@ -1,7 +1,8 @@
+import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import WordExtractor from "word-extractor";
 import { MAX_RESUME_BYTES, RESUME_TEXT_MAX } from "@/lib/request-limits";
 
@@ -157,6 +158,9 @@ export function toResumeUserError(error: unknown, fallback: string): Error {
   if (/compound document|unable to read this type of file/i.test(message)) {
     return new Error("This file looks corrupted or is not a valid Word document.");
   }
+  if (/cannot find module|ERR_MODULE_NOT_FOUND|ERR_PACKAGE_PATH_NOT_EXPORTED/i.test(message)) {
+    return new Error(fallback);
+  }
   if (
     error instanceof Error &&
     message &&
@@ -211,18 +215,55 @@ function logResumeParse(info: {
   );
 }
 
+function packageFileCandidates(specifier: string) {
+  const pkgName = specifier.startsWith("@")
+    ? specifier.split("/").slice(0, 2).join("/")
+    : specifier.split("/")[0];
+  const rest = specifier.slice(pkgName.length).replace(/^\//, "");
+  const starts = [path.dirname(fileURLToPath(import.meta.url)), process.cwd()];
+  const files: string[] = [];
+  for (const start of starts) {
+    let current = start;
+    for (let i = 0; i < 8; i++) {
+      files.push(path.join(current, "node_modules", pkgName, rest));
+      const parent = path.dirname(current);
+      if (parent === current) break;
+      current = parent;
+    }
+  }
+  return files;
+}
+
 function resolvePackage(specifier: string) {
   try {
     return require.resolve(specifier);
   } catch {
+    // Vercel runs the function from /var/task/website, which is not always
+    // the directory that contains node_modules.
+  }
+  try {
     const fromCwd = createRequire(path.join(process.cwd(), "package.json"));
     return fromCwd.resolve(specifier);
+  } catch {
+    // Same deploy layout: keep walking parent folders below.
   }
+  for (const file of packageFileCandidates(specifier)) {
+    if (fs.existsSync(file)) return file;
+  }
+  throw new Error(`Cannot find module '${specifier}'`);
 }
 
+/** CMap / font files are optional. A text PDF still parses without them. */
 function pdfjsAssetUrl(subdir: string) {
-  const root = path.dirname(resolvePackage("pdfjs-dist/package.json"));
-  let href = pathToFileURL(path.join(root, subdir)).href;
+  let root: string;
+  try {
+    root = path.dirname(resolvePackage("pdfjs-dist/package.json"));
+  } catch {
+    return undefined;
+  }
+  const dir = path.join(root, subdir);
+  if (!fs.existsSync(dir)) return undefined;
+  let href = pathToFileURL(dir).href;
   if (!href.endsWith("/")) href += "/";
   return href;
 }
@@ -338,11 +379,12 @@ async function openPdf(buffer: Buffer, disableFontFace: boolean) {
   await ensurePdfDomPolyfills();
   await ensurePdfWorker();
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const cMapUrl = pdfjsAssetUrl("cmaps");
+  const standardFontDataUrl = pdfjsAssetUrl("standard_fonts");
   const task = pdfjs.getDocument({
     data: detachedBytes(buffer),
-    cMapUrl: pdfjsAssetUrl("cmaps"),
-    cMapPacked: true,
-    standardFontDataUrl: pdfjsAssetUrl("standard_fonts"),
+    ...(cMapUrl ? { cMapUrl, cMapPacked: true } : {}),
+    ...(standardFontDataUrl ? { standardFontDataUrl } : {}),
     useSystemFonts: true,
     disableFontFace,
     isEvalSupported: false,

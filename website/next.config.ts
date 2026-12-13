@@ -19,6 +19,12 @@ const nextConfig: NextConfig = {
     "word-extractor",
     "@tesseract.js-data/eng",
   ],
+  // pdfjs loads cmaps and standard_fonts by path, so the file tracer misses them.
+  outputFileTracingIncludes: {
+    "/api/resume/upload": ["./node_modules/pdfjs-dist/**/*"],
+    "/api/resume/parse": ["./node_modules/pdfjs-dist/**/*"],
+    "/api/ai/document/parse": ["./node_modules/pdfjs-dist/**/*"],
+  },
   async redirects() {
     const helpToGuide = [
       { source: "/help", destination: "/how-it-works/getting-started", permanent: true },

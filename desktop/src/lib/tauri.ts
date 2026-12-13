@@ -226,6 +226,24 @@ export async function quitApp() {
   return invoke<void>("quit_app");
 }
 
+export type PickedResumeFile = {
+  name: string;
+  mime: string;
+  base64: string;
+};
+
+/** Windows file dialog. Returns null when the user cancels. */
+export async function pickResumeFile(): Promise<File | null> {
+  const picked = await invoke<PickedResumeFile | null>("pick_resume_file");
+  if (!picked?.base64 || !picked.name) return null;
+  const binary = atob(picked.base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new File([bytes], picked.name, {
+    type: picked.mime || "application/octet-stream",
+  });
+}
+
 /** Drop always-on-top on toolbar and output so the native file picker is visible. */
 export async function prepareFileDialog() {
   return invoke<void>("prepare_file_dialog");

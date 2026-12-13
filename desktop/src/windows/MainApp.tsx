@@ -12,7 +12,7 @@ import { SettingsPanel } from "../components/SettingsPanel";
 import { useInterviewSession } from "../hooks/useInterviewSession";
 import { useScreenshotFlash } from "../hooks/useScreenshotFlash";
 import { useWindowHotkeys } from "../hooks/useWindowHotkeys";
-import { finishFileDialog, hideOverlay, prepareFileDialog, setToolbarWindowExpanded } from "../lib/tauri";
+import { finishFileDialog, hideOverlay, setToolbarWindowExpanded } from "../lib/tauri";
 
 function SparkleIcon() {
   return (
@@ -93,12 +93,11 @@ export function MainApp() {
     }, 280);
   }, [cancelCloseSettings]);
 
-  const beginFileDialog = useCallback(async () => {
+  const beginFileDialog = useCallback(() => {
+    // The native picker owns z-order. This only keeps Settings mounted while
+    // the dialog has focus — mouse-leave would otherwise close it mid-pick.
     fileDialogOpenRef.current = true;
     cancelCloseSettings();
-    // Toolbar and output are both always-on-top. Dropping only this window
-    // leaves the picker sandwiched between them.
-    await prepareFileDialog().catch(() => undefined);
   }, [cancelCloseSettings]);
 
   const endFileDialog = useCallback(async () => {

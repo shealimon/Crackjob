@@ -942,6 +942,11 @@ fn finish_file_dialog(app: AppHandle) {
     stealth::finish_file_dialog(&app);
 }
 
+#[tauri::command]
+fn pick_resume_file(app: AppHandle) -> Result<Option<stealth::PickedResumeFile>, String> {
+    stealth::pick_resume_file(&app)
+}
+
 fn configure_webview(window: &tauri::WebviewWindow) {
     disable_browser_accelerators(window);
     stealth::apply_webview_background(window);
@@ -1364,7 +1369,8 @@ pub fn run() {
             mark_interview_synced,
             list_unsynced_interview_entries,
             prepare_file_dialog,
-            finish_file_dialog
+            finish_file_dialog,
+            pick_resume_file
         ])
         .on_window_event(|window, event| {
             if matches!(
