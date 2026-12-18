@@ -83,7 +83,7 @@ const HLD_SCALE_CUE_RE =
 
 /** Explicit OOP / machine-coding / class-design cues that mark ANY domain as LLD. */
 const EXPLICIT_LLD_CUE_RE =
-  /\b(\blld\b|low[- ]level (?:design|object|class|architecture|model\w*)|machine cod(?:ing)?|object[- ]oriented design|\bood\b|class diagram|object design|object model(?:ling|ing)?|class design|design (?:the )?classes|oop design|domain model(?:ling|ing)?|in[- ]memory (?:cache|store|db|file system|queue|database|rate limiter|pub[- ]?sub|broker)?)\b/i;
+  /\b(\blld\b|low[- ]level (?:design|object|class|architecture|model\w*)|machine cod(?:ing)?|object[- ]oriented design|\bood\b|class diagram|object design|object model(?:ling|ing)?|class design|design (?:the )?classes|oop design|domain model(?:ling|ing)?|in[- ]memory (?:cache|store|db|file system|queue|database|rate limiter|pub[- ]?sub|broker))\b/i;
 
 /**
  * Inherently object-oriented / machine-coding problem archetypes (when not framed
@@ -104,6 +104,16 @@ const UNSEEN_LLD_OOP_CUE_RE =
 export function looksLikeGreenfieldLldDesignAsk(question: string): boolean {
   const q = question.trim();
   if (!q) return false;
+  // "Where did you create the class and interface in your project?" is a past
+  // implementation, not a greenfield class-design prompt.
+  if (
+    /\b(?:in your projects?|did you implement|have you implemented|where did you (?:create|register|define))\b/i.test(
+      q,
+    ) &&
+    !/\b(?:design (?:a|an|the)|low[- ]level|machine coding|class diagram)\b/i.test(q)
+  ) {
+    return false;
+  }
   if (EXPLICIT_LLD_CUE_RE.test(q)) return true;
   if (HLD_SCALE_CUE_RE.test(q)) return false;
   if (UNIVERSAL_LLD_DOMAIN_RE.test(q)) {
@@ -123,6 +133,15 @@ export function looksLikeGreenfieldLldDesignAsk(question: string): boolean {
   return false;
 }
 
+/** Past production work the candidate already shipped — not a greenfield HLD prompt. */
+function looksLikeOwnShippedWorkAsk(q: string): boolean {
+  if (/\bhow would you\b/i.test(q)) return false;
+  return (
+    /\b(?:you designed and deployed|describe your role|production workflow)\b/i.test(q) &&
+    /\b(?:microservice|serverless|deployed|workflow)\b/i.test(q)
+  );
+}
+
 /** HLD / system design at scale — detected from question text only. */
 export function looksLikeSystemDesignQuestion(question: string): boolean {
   const q = question.trim();
@@ -130,6 +149,9 @@ export function looksLikeSystemDesignQuestion(question: string): boolean {
   if (looksLikeLldQuestion(q)) return false;
   if (looksLikeSystemDesignNarrative(q)) return true;
   if (looksLikeConceptualTechnicalAsk(q)) return false;
+  // "Walk me through a time you designed and deployed those microservices, and your role"
+  // is the candidate's own production work, not a new HLD.
+  if (looksLikeOwnShippedWorkAsk(q)) return false;
   return /\b(system design|high[- ]level design|\bhld\b|architect (?:a |the )?system|design (?:a |the )?(?:system|platform|service|notification|messaging|video|ride[- ]?hail|cache|feed|storage)|url shortener|rate limiter|news feed|chat (?:app|system|like)|whatsapp|youtube|instagram|uber|lyft|distributed cache|notification service|distributed|microservices?|sharding|replication|load balancer|\bqps\b|throughput|millions of users|billions? of (?:requests|messages|videos|photos)|global scale|multi[- ]region|data model at scale|capacity estimat)\b/i.test(
     q,
   );
@@ -344,6 +366,14 @@ export function looksLikeProjectDeepDive(question: string): boolean {
     return true;
   }
   if (
+    /\b(?:you|your)\b/i.test(q) &&
+    /\b(?:workflow you (?:worked|owned)|personally own(?:ed)? end to end|owned end to end|life[- ]?cycle module|designed and deployed|design choice|that retry|retry behavior|signals or metrics|from scratch|pushed back|edge case or scenario|scope or impact|what architecture did you use|file structure of the project|both projects|how many members|roles and responsibilities)\b/i.test(
+      q,
+    )
+  ) {
+    return true;
+  }
+  if (
     /\b(walk me through\b|explain (?:your )?(?:project|architecture|system)|tell me (?:about|more about)\b|technical deep dive|deep dive into|project (?:architecture|overview)|your (?:role|contribution|ownership)|what part did you (?:own|build|design)|how did you (?:scale|optimize|architect)|challenging (?:part|problem)|technical decision|trade[- ]off|biggest impact|what would you redo)\b/i.test(
       q,
     )
@@ -401,6 +431,12 @@ export function shouldGroundAnswerInResume(question: string): boolean {
   if (NO_RESUME_RE.test(q)) return false;
   if (questionNeedsResume(q) || looksLikeProjectDeepDive(q)) return true;
   if (PERSONAL_WORK_ASK_RE.test(q)) return true;
+  if (
+    /\bhave you (?:ever )?(?:used|implemented|created|written|built)\b/i.test(q) &&
+    /\bprojects?\b/i.test(q)
+  ) {
+    return true;
+  }
   // "How have you used caching in your application?" — personal claims need the CV.
   if (looksLikePracticalExperienceQuestion(q)) return true;
   // Generic rule: any personal round (HR, behavioral, leadership, client, hiring manager)
@@ -444,6 +480,14 @@ export function looksLikeClientRoundQuestion(question: string): boolean {
   const q = question.trim();
   if (!q || isTechnicalInterviewQuestion(q)) return false;
   if (looksLikeHiringManagerQuestion(q)) return false;
+  // "the client, the server, or the backend" is an API debug split, not a client meeting.
+  if (
+    /\bclient\b/i.test(q) &&
+    /\b(?:server|backend|frontend|browser|rest|api)\b/i.test(q) &&
+    /\b(?:debug|auth\w*|request|response|token|http)\b/i.test(q)
+  ) {
+    return false;
+  }
   return CLIENT_ROUND_FAQ_RE.test(q);
 }
 
@@ -544,6 +588,35 @@ export function looksLikeTechnicalScreeningQuestion(question: string): boolean {
   ) {
     return true;
   }
+  if (/\bhow did you implement\b/i.test(q) && /\b(?:project|class|interface|register)\b/i.test(q)) {
+    return true;
+  }
+  if (/^(?:so\s+|and\s+|ok(?:ay)?\s+)?why (?:do we|we) use\b/i.test(q) && !/\b(?:your project|you personally)\b/i.test(q)) {
+    return true;
+  }
+  if (
+    /\b(?:what steps|what can you do|what could you change)\b/i.test(q) &&
+    /\b(?:api|server|code|performance|response)\b/i.test(q)
+  ) {
+    return true;
+  }
+  if (/\bapi\b/i.test(q) && /\b(?:slow|performance|response time|secure|security)\b/i.test(q)) {
+    return true;
+  }
+  if (/\b(?:restful api|api design|design a rest)\b/i.test(q)) return true;
+  if (/\bkafka\b/i.test(q) && /\b(?:pattern|processing|transaction)\b/i.test(q)) return true;
+  if (
+    /\b(?:improv\w*|refactor\w*)\b/i.test(q) &&
+    /\b(?:caching|backend|\.net|angular|legacy|application)\b/i.test(q) &&
+    !/\bhow did you\b/i.test(q)
+  ) {
+    return true;
+  }
+  if (/\boptimi[sz]e\b/i.test(q) && /\b(?:in-memory|transformation|persistence)\b/i.test(q)) {
+    return true;
+  }
+  if (/\bdebug(?:ging)?\b/i.test(q) && /\b(?:auth\w*|api|server)\b/i.test(q)) return true;
+  if (/\bmulti[- ]tenant\b/i.test(q) && /\b(?:api|isolation|saas)\b/i.test(q)) return true;
   return false;
 }
 
@@ -836,7 +909,7 @@ export function looksLikeContextDependentFollowUp(question: string): boolean {
   ) {
     return true;
   }
-  if (/\b(that|this|it|there)\b/i.test(q) && /\?/.test(q) && q.length <= 120) return true;
+  if (/\b(that|this|it|there)\b/i.test(q) && /\?/.test(q) && q.length <= 180) return true;
   return false;
 }
 
@@ -1346,6 +1419,17 @@ export function looksLikeCodingDsaQuestion(question: string): boolean {
   // belong to LLD, not LeetCode DSA.
   if (!DSA_KEYWORD_RE.test(q) && looksLikeGreenfieldLldDesignAsk(q)) return false;
   if (CONCEPTUAL_IMPLEMENT_RE.test(q) && !DSA_KEYWORD_RE.test(q)) return false;
+  // "Did you implement dependency injection in your project?" and
+  // "what are the benefits of implementing this?" are not coding problems.
+  if (
+    !DSA_KEYWORD_RE.test(q) &&
+    /\bimplement(?:ed|ing|s)?\b/i.test(q) &&
+    /\b(?:your projects?|in your project|did you implement|have you implemented|benefits? of implement|what would happen|why do we use|action filters?|dependency injection)\b/i.test(
+      q,
+    )
+  ) {
+    return false;
+  }
   if (DSA_KEYWORD_RE.test(q) || /\bimplement\b/i.test(q)) {
     return true;
   }

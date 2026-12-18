@@ -74,6 +74,13 @@ const CASES: Array<[string, string]> = [
   ["Walk me through the architecture of the system you built in your last role.", "project_deep_dive"],
   ["Why did you choose your current database?", "project_deep_dive"],
   ["Tell me about yourself.", "hr_screening"],
+  ["So what is joins?", "sql_database"],
+  ["Why we use function in data?", "sql_database"],
+  ["What kind of function we can create in database?", "sql_database"],
+  ["How many type of function you have used?", "sql_database"],
+  ["What types of functions can you create in a database, and have you created any?", "sql_database"],
+  ["Reduce repeated database load from shared API queries", "sql_database"],
+  ["Minimize payment database deadlocks under concurrent transactions", "sql_database"],
 ];
 
 for (const [q, round] of CASES) {

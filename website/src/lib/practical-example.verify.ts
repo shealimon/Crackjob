@@ -99,7 +99,8 @@ assert(/Personal claims come ONLY from the resume/.test(withResume), "resume-gro
 assert(/Redis for caching product listings/.test(withResume), "resume text reaches the prompt");
 assert(/context in one clause/.test(withResume) && /why that approach/.test(withResume), "context?implementation?why?outcome structure");
 assert(/Never invent metrics/.test(withResume), "no invented metrics");
-assert(/clearly hypothetical approach/.test(withResume), "missing evidence falls back to hypothetical");
+assert(/one real project and module/.test(withResume), "missing practice still uses a resume project");
+assert(!/clearly hypothetical approach/.test(withResume), "missing practice is not a disclaimer");
 assert(/overrides "answer only from the resume"/.test(withResume), "block resolves resume-only conflict");
 assert(!/This is an HR \/ resume \/ project \/ behavioral question/.test(withResume), "no HR-only wrapper on tech practice");
 assert(/TECHNICAL SCREENING \W+ COMPLETE ONE-SHOT/.test(withResume), "technical block present");

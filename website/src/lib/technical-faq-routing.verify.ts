@@ -101,6 +101,31 @@ for (const q of PROJECT_TECH_FAQ) {
 assert(detectSolveInterviewRound("Design a distributed rate limiter at scale") === "system_design", "HLD greenfield unchanged");
 assert(detectSolveInterviewRound("Design a parking lot LLD") === "lld", "LLD greenfield unchanged");
 
+const YESTERDAY_DIRECT = [
+  ["What is dependency injection in .NET core?", "technical_screening"],
+  ["What are the benefits of implementing this, and what would happen if we did not implement it?", "technical_screening"],
+  ["Did you implement any, like, dependency injection in your project.", "technical_screening"],
+  ["How did you implement it in your project? Where did you create the class and interface, register it, and use it?", "technical_screening"],
+  ["Why do we use action filters, and at what level can we implement them?", "technical_screening"],
+  ["Have you implemented action filters before, and for what purpose?", "technical_screening"],
+  ["If an API is responding slowly, what can you do to improve its performance?", "technical_screening"],
+  ["What steps can you take to secure an API?", "technical_screening"],
+  ["Design a RESTful API for submitting and retrieving product reviews", "technical_screening"],
+  ["Best API design for atomic bulk task status updates", "technical_screening"],
+  ["Kafka pattern for timely financial transaction processing", "technical_screening"],
+  ["Improve caching in a high-traffic .NET 6 backend", "technical_screening"],
+  ["Multi-tenant SaaS API design, tenant isolation, security, and performance", "technical_screening"],
+  ["Refactoring a legacy Angular and .NET 6 application safely", "technical_screening"],
+  ["Optimize in-memory transformations before database persistence", "technical_screening"],
+  ["When debugging authentication issues in a REST API, what steps would you take to identify whether the problem lies in the client, the server, or the backend services?", "technical_screening"],
+  ["What are your salary expectations?", "hr_screening"],
+  ["Why are you looking for a change?", "hr_screening"],
+] as const;
+for (const [q, round] of YESTERDAY_DIRECT) {
+  assert(detectSolveInterviewRound(q) === round, `${q} → ${detectSolveInterviewRound(q)}, expected ${round}`);
+  assert(!PHASED.has(detectSolveInterviewRound(q)), `yesterday direct must not phase: ${q}`);
+}
+
 const rateLen = classifyAnswerLength({
   round: "technical_screening",
   question: "How would you implement API rate limiting?",

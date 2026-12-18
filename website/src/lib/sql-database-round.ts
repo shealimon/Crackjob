@@ -315,6 +315,32 @@ function hasDatabaseInterviewSignal(q: string): boolean {
     return true;
   }
   if (
+    /\bjoins?\b/i.test(q) &&
+    /\b(?:what(?:'s| is| are)|explain|so what|type of|kinds? of)\b/i.test(q) &&
+    !/\b(?:join(?:ing)?\s+(?:the\s+|a\s+|our\s+)?(?:company|team|us|date)|date of joining|notice period)\b/i.test(
+      q,
+    )
+  ) {
+    return true;
+  }
+  if (/\bfunctions?\b/i.test(q) && /\b(?:database|in data|stored procedure|user[- ]defined)\b/i.test(q)) {
+    return true;
+  }
+  if (
+    /\b(?:type|types|kind|kinds) of functions?\b/i.test(q) &&
+    /\b(?:database|sql|created|create|used)\b/i.test(q) &&
+    !/\b(?:javascript|typescript|python|java|c#|golang|kotlin)\b/i.test(q)
+  ) {
+    return true;
+  }
+  if (
+    /\b(?:reduce|minimi[sz]e|avoid)\b/i.test(q) &&
+    /\bdatabase\b/i.test(q) &&
+    /\b(?:load|quer(?:y|ies)|deadlock)\b/i.test(q)
+  ) {
+    return true;
+  }
+  if (
     /\b(?:read replica|replication lag|sharding|partition key|write[- ]ahead|\bwal\b|point[- ]in[- ]time recovery)\b/i.test(
       q,
     ) &&
@@ -467,6 +493,7 @@ Length: stay inside THIS-TURN ANSWER LENGTH (aim for completeness and edge-case 
 - Keep the active database engine, table/column names, aliases, and prior edge-case decisions already established. If they change one (e.g. ties, NULLs, different dialect, or optimization ask), update only the affected logic and explain why.
 - If they want it simpler, drop jargon and keep the mechanism. If they want more depth, expand only the named part.
 - If they ask to write, show, or code the query for what you just explained ("write the query", "write it", "show the SQL", "for this", "both"): write it now. Speech is one or two sentences naming the tables. Then one closed SQL fence with the full query. When the previous answer compared two things, "this" means both queries in that one fence unless they named only one. Use the tables and columns from that previous example (orders and payments if that was the example). If no names were spoken, choose a minimal realistic schema that matches the example and say it once. An illustrative schema is not a claim about the candidate's job. Do not ask for table names, columns, or the result they want. An empty fence fails the turn.
+- If the latest line is unclear but points at this or that, including a misheard word, answer the concept from the previous turn. Do not ask what they meant.
 - Same accuracy rules: no invented syntax, no mixed dialects, no invented personal experience, dialect from the interviewer or from DATABASE LANGUAGE CONTEXT.
 - If this line is actually a new database question, answer that question fully and do not drag in the previous topic.`;
   }

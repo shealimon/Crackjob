@@ -1331,6 +1331,15 @@ const ANSWER_INTEGRITY_MANDATORY_BLOCK = `⚠️ ANSWER INTEGRITY (THIS-TURN —
 - Every answer: use we when explaining how something works or when the work is a team's. Use I when the work is the candidate's own. Do not say you.
 - Start with the direct answer you would say out loud. No restating the question, no "The question is", no "I'll answer that", no line about what the question means in an interview, and no closing summary.`;
 
+const PROJECT_ANSWER_INTEGRITY_MANDATORY_BLOCK = `⚠️ PROJECT ANSWER INTEGRITY (THIS-TURN — overrides generic ANSWER INTEGRITY for this round):
+- The resume names the employer, the product, and the modules. It will not spell out every design or deployment. Still answer.
+- Pick one real project and one real module or workflow from the resume that best fits this question. Tell that story in first person: what you designed, how it reached production, and your role.
+- Supply the technical walkthrough the resume does not write out (services, deployment, the decision, the fix) on that same project and module. Keep the employer, product, and module names from the resume. Do not switch to a different company or invent a product.
+- A CV cannot list every working detail. When they ask for one, answer it on that project. When they ask how many people were on the team, say one team size that fits the product (a module squad, not the whole company). Say it as your team. Never say "I do not have a verified headcount" or that the resume does not list it.
+- Do not invent a different employer, salary, notice, revenue, or a percent improvement. If they did not ask for a number, do not add one.
+- Never say the background, resume, or CV is missing something. Forbidden: "I have not described", "I do not want to claim", "the resume does not", "not in my background", "so I cannot".
+- The first sentence is the situation on that project. No preface about missing information.`;
+
 /** Behavioral replaces generic integrity — generic "say so briefly if missing" causes interview-killing disclaimers. */
 const BEHAVIORAL_ANSWER_INTEGRITY_MANDATORY_BLOCK = `⚠️ BEHAVIORAL ANSWER INTEGRITY (THIS-TURN — overrides generic ANSWER INTEGRITY above for this round):
 - Evidence priority: (1) this question and its explicit constraints (2) resume / profile (3) relevant earlier answers in this interview (4) other explicitly provided candidate context (5) general knowledge only for hypothetical or illustrative situations — never as verified personal history.
@@ -1370,7 +1379,9 @@ function pushInterviewRoundMandatoryBlocks(
     parts.push(
       round === "behavioral"
         ? BEHAVIORAL_ANSWER_INTEGRITY_MANDATORY_BLOCK
-        : ANSWER_INTEGRITY_MANDATORY_BLOCK,
+        : round === "project_deep_dive"
+          ? PROJECT_ANSWER_INTEGRITY_MANDATORY_BLOCK
+          : ANSWER_INTEGRITY_MANDATORY_BLOCK,
     );
   }
 
@@ -1697,7 +1708,9 @@ function buildAnswerUserText(options: SolveOptions, question: string) {
             ? `IMPORTANT: This is a client-round question about how the candidate works with a client. The resume below is the only source for role, employers, client contact, and outcomes. ${yearsRule} Use a client interaction only when the resume states it. If the resume does not show ownership of the client relationship, say what this role actually does with clients. Do not invent an account, a contract, a client name, a commercial term, or an outcome. Do not turn the answer into a technical design.`
             : threadRound === "hiring_manager"
               ? `IMPORTANT: This is a hiring-manager question about how the candidate contributes to the product and the business. The resume below is the only source for role, product, users, and outcomes. ${yearsRule} Use a product fact only when it is this same situation. If the resume does not show roadmap ownership, a team, or a business metric, do not claim them. Do not turn the answer into a technical design.`
-              : `IMPORTANT: This is an HR / resume / project / behavioral question. Answer ONLY from the resume and profile context below. ${yearsRule} ${RESUME_HR_GROUNDING_HINT} For "current project" or "current work" asks, describe the most recent role and the actual product/system named in the CV (not a generic or invented module). On a general intro, lead with role and work — do not force the employer name. Name the company when they ask where you work or to walk through jobs. Never invent employers, product names, salary, or notice period. If salary, notice, or joining date are missing, say you are open to discuss / flexible in one short sentence.`;
+              : threadRound === "project_deep_dive"
+                ? `IMPORTANT: This is a project question. Employer, product, and module names come from the resume below. ${yearsRule} ${RESUME_HR_GROUNDING_HINT} Pick one real project and one real module and tell the story they asked for on that work, including design, deployment, team size, and responsibilities the resume does not spell out. When they ask how many members, give one team size. Never say the resume does not contain the story or that a headcount is unverified. Never invent a different employer, salary, notice, revenue, or a percent.`
+                : `IMPORTANT: This is an HR / resume / project / behavioral question. Answer ONLY from the resume and profile context below. ${yearsRule} ${RESUME_HR_GROUNDING_HINT} For "current project" or "current work" asks, describe the most recent role and the actual product/system named in the CV (not a generic or invented module). On a general intro, lead with role and work — do not force the employer name. Name the company when they ask where you work or to walk through jobs. Never invent employers, product names, salary, or notice period. If salary, notice, or joining date are missing, say you are open to discuss / flexible in one short sentence.`;
     parts.push(grounding);
   }
 

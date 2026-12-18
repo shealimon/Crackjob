@@ -6,6 +6,7 @@ import { PROJECT_CORE_QUESTIONS, PROJECT_BENCHMARK_QUESTIONS, PROJECT_DEDUP_ROWS
 import { resolveProjectDeepDiveTurn } from "./interview-round-strategy";
 import { modelsForInterviewRound } from "./model-router";
 import { ROUTE_MODELS } from "./model-router.verify-fixtures";
+import { assembleSolveUserText } from "./ai";
 import {
   detectSolveInterviewRound,
   resolveEffectiveSolveInterviewRound,
@@ -99,6 +100,41 @@ assert(
   resolveProjectDeepDiveTurn("Walk me through your most recent project", "") === "full_deep_dive",
   "open project walkthrough stays a full answer",
 );
+const SHIPPED =
+  "Walk me through a specific time you designed and deployed those serverless microservices for the production workflow. And describe your role.";
+assert(detectSolveInterviewRound(SHIPPED) === "project_deep_dive", "shipped microservices stay a project story");
+const shippedPrompt = assembleSolveUserText({
+  mode: "auto",
+  source: "text",
+  questionText: SHIPPED,
+  extraContext: "FOCUS SOFTNET. Enterprise HCM platform. Modules: attendance, leave, payroll. Backend services and REST APIs.",
+});
+assert(/PROJECT ANSWER INTEGRITY/.test(shippedPrompt), "project story uses project integrity");
+assert(/one real project and one real module/.test(shippedPrompt), "story is built on a resume module");
+assert(/I have not described/.test(shippedPrompt), "disclaimer opening is forbidden");
+const teamPrompt = assembleSolveUserText({
+  mode: "auto",
+  source: "text",
+  questionText:
+    "What project have you worked on? How many members were on the team? And what were your roles and responsibilities?",
+  extraContext: "FOCUS SOFTNET. Enterprise HCM platform. Modules: attendance, leave, payroll.",
+});
+assert(/how many members, give one team size|say one team size|say one number/i.test(teamPrompt), "team question must give a headcount");
+assert(!/do not invent a headcount|skip it\. Do not invent it/i.test(teamPrompt), "team question must not refuse a headcount");
+assert(resolveProjectDeepDiveTurn(SHIPPED, "") === "focused_topic", "specific deployment is not an open tour");
+assert(
+  detectSolveInterviewRound(
+    "Why did that retry behavior cause the issue, and what change did you make to fix it?",
+  ) === "project_deep_dive",
+  "retry follow-up stays on the project",
+);
+assert(
+  detectSolveInterviewRound(
+    "What would you change about the overall architecture or approach if you were building that life cycle module from scratch today?",
+  ) === "project_deep_dive",
+  "module rebuild stays on the project",
+);
+assert(detectSolveInterviewRound("What are your salary expectations?") === "hr_screening", "salary stays HR");
 assert(
   resolveProjectDeepDiveTurn("What factors did you consider when prioritizing those features?", thread) === "follow_up",
   "product follow-up does not restart the walkthrough",

@@ -205,9 +205,24 @@ export function isTruncatedQuestion(text: string): boolean {
 const PROBLEM_STATEMENT =
   /\b(there (?:are|is)|given (?:an?|two|the)|suppose|consider|each (?:user|node|element|person)|expected (?:value|number)|probability|randomly (?:chooses?|selected)|mutual|group [ab]|prove that|show that|compute|find the|two (?:distinct )?groups|best friend)\b/i;
 
-/** Question is complete enough to answer now — don't wait for leftover speaker audio. */
+/** Spoken or on-screen task title with no question mark: "Reduce repeated database load…". */
+function looksLikeEngineeringTaskTitle(text: string): boolean {
+  const trimmed = text.trim().replace(/[?.!]+$/g, "");
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length < 5 || words.length > 40) return false;
+  if (
+    /^(?:please\s+)?(?:reduce|optimi[sz]e|minimi[sz]e|improve|refactor(?:ing)?|design|implement|build|secure)\b/i.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+  return /\b(?:api design|kafka pattern|tenant isolation)\b/i.test(trimmed);
+}
+
 export function isCompleteSpokenQuestion(text: string): boolean {
   const trimmed = text.trim();
+  if (looksLikeEngineeringTaskTitle(trimmed)) return true;
   if (!isSubstantialQuestion(trimmed)) return false;
   // "Yes" alone is never complete — wait for constraint tail or Ctrl+Enter after merge.
   if (isBareInterviewerAck(trimmed)) return false;

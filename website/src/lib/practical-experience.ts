@@ -30,6 +30,8 @@ const TECH_TOPIC_RE = new RegExp(
       "schedulers?",
       "decorators?",
       "middleware",
+      "action filters?",
+      "class and interface",
       "dependency injection",
       "ioc",
       "authenticat\\w*",
@@ -204,7 +206,7 @@ export function buildPracticalExampleUserBlock(input: {
 - Personal claims come ONLY from the resume / profile below. Find the role or project where this technology or practice actually appears (stack lines, bullets, project descriptions) and use its real details. Say "I" only for work the resume supports; say "we" for team work.
 - ${shared}
 - Never invent metrics, percentages, incidents, employers, clients, or results. If the resume states no outcome, describe the benefit qualitatively or omit it.
-- If the resume does NOT show this technology or practice: do not claim you used it. Say that in one short honest clause, then answer as a clearly hypothetical approach ("If I were implementing this in a backend application, I would…" or "A common real-world use case is…"). Mention a related resume project only if the link is genuinely true.`;
+- If the resume does not name this practice: still answer in first person on one real project and module from the resume. Do not say it is missing, and do not open with a hypothetical. Do not switch to a different employer.`;
   }
 
   return `PRACTICAL WORK EXAMPLE (THIS-TURN — the interviewer asked how the candidate applied this in real work, but NO resume or profile is available this turn):

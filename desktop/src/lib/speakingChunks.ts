@@ -51,6 +51,16 @@ const LEADING_TERM =
 
 const SENTENCE_RE = /[^.!?]+(?:[.!?]+["']?|$)/g;
 
+/** Stands in for a period that belongs to a name (".NET", "B.Sc."), not a sentence end. */
+const KEPT_DOT = "\uE000";
+
+/**
+ * Words that start a new spoken sentence after an initialism.
+ * "U.S. Army" stays one line; "U.S. I also…" still breaks.
+ */
+const NEW_SENTENCE_START =
+  "I|We|They|He|She|It|The|This|That|These|Those|Then|So|And|But|My|Our|His|Her|Their|After|When|If|Yes|No";
+
 const SECTION_DISPLAY: Record<string, string> = {
   understanding: "UNDERSTANDING",
   restatement: "UNDERSTANDING",
@@ -313,12 +323,38 @@ export function stripUnspeakableLead(text: string): string {
   return [kept, tail.trim()].filter(Boolean).join("\n\n");
 }
 
+/** Hide periods inside names so ".NET" / "ASP.NET" / "B.Sc." are not sentence breaks. */
+function shieldNamePeriods(text: string): string {
+  let out = text;
+  // ".NET" after a space or punctuation ("Full Stack .NET", "( .NET").
+  out = out.replace(/(^|[^A-Za-z0-9])\.NET\b/g, `$1${KEPT_DOT}NET`);
+  // Periods inside a token: ASP.NET, Node.js, B.Sc, Ph.D, 3.5, e.g, i.e.
+  out = out.replace(/([A-Za-z0-9])\.(?=[A-Za-z0-9])/g, `$1${KEPT_DOT}`);
+  // Closing period before a lowercase word: "B.Sc. in", "e.g. the", "B.Sc., and".
+  out = out.replace(/([A-Za-z])\.(?=(?:[,;])?\s+[a-z])/g, `$1${KEPT_DOT}`);
+  // Titles and "vs." / "e.g." / "i.e." stay attached when the next word is capitalized.
+  out = out.replace(
+    new RegExp(`\\b(vs|e${KEPT_DOT}g|i${KEPT_DOT}e|Mr|Mrs|Ms|Dr|Prof|Sr|Jr)\\.(?=\\s+[A-Z])`, "g"),
+    `$1${KEPT_DOT}`,
+  );
+  // Single-letter chains: "U.S. Army", "B.E. Computers". A following "I" / "The" still ends the sentence.
+  out = out.replace(
+    new RegExp(
+      `\\b((?:[A-Za-z]${KEPT_DOT})+[A-Za-z])\\.(?=\\s+(?!${NEW_SENTENCE_START}\\b))`,
+      "g",
+    ),
+    `$1${KEPT_DOT}`,
+  );
+  return out;
+}
+
 function splitSentences(text: string): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
-  const matches = trimmed.match(SENTENCE_RE);
+  const shielded = shieldNamePeriods(trimmed);
+  const matches = shielded.match(SENTENCE_RE);
   if (!matches) return [trimmed];
-  return matches.map((s) => s.trim()).filter(Boolean);
+  return matches.map((s) => s.replace(/\uE000/g, ".").trim()).filter(Boolean);
 }
 
 /** Group sentences into short speakable beats (usually 1 sentence / ~8–22 words). */

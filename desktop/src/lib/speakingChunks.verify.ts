@@ -130,4 +130,53 @@ for (let cut = 1; cut <= streamText.length; cut += 1) {
   }
 }
 
+// Dotted names in a CV intro must stay on their sentence, not start a new line.
+const INTRO = `I am a Full Stack .NET Developer, currently working as a Software Developer at Focus Softnet Private Limited. I build and maintain enterprise applications, including retail and restaurant point-of-sale systems, using C#, ASP.NET Core, ASP.NET MVC, SQL Server, React, and TypeScript.
+
+My work spans backend APIs and data access, responsive frontend components, and SQL query and stored procedure optimization. I also contribute to code reviews, testing, deployment, debugging, and production support with Agile teams. I apply OOP and SOLID principles to keep solutions reusable and maintainable, and I have mentored junior developers.
+
+I hold a B.Sc. in Computers from Osmania University, and I am interested in continuing to build reliable full-stack applications while taking ownership across development and delivery.`;
+const introLines = toSpeakingChunks(INTRO)
+  .filter((chunk) => chunk.kind === "prose")
+  .map((chunk) => chunk.text);
+assert(introLines.length === 6, `CV intro stays six sentences (got ${introLines.length})`);
+assert(introLines[0]?.includes("Full Stack .NET Developer"), ".NET stays in the opening sentence");
+assert(introLines[1]?.includes("ASP.NET Core, ASP.NET MVC"), "ASP.NET stays in the stack sentence");
+assert(introLines[5]?.startsWith("I hold a B.Sc. in Computers"), "B.Sc. stays in the education sentence");
+assert(
+  !introLines.some((line) => /^(?:NET\b|Sc\.|in Computers)/.test(line)),
+  "no line starts on a broken .NET or B.Sc. fragment",
+);
+
+const jsLines = toSpeakingChunks(
+  "I use Node.js and React. I also use Vue.js. Both ship in production.",
+)
+  .filter((chunk) => chunk.kind === "prose")
+  .map((chunk) => chunk.text);
+assert(
+  JSON.stringify(jsLines) ===
+    JSON.stringify(["I use Node.js and React.", "I also use Vue.js.", "Both ship in production."]),
+  "Node.js does not split the sentence",
+);
+
+const degreeLines = toSpeakingChunks("I have a B.Sc. I also have an M.Sc. Both are from Osmania University.")
+  .filter((chunk) => chunk.kind === "prose")
+  .map((chunk) => chunk.text);
+assert(
+  JSON.stringify(degreeLines) ===
+    JSON.stringify(["I have a B.Sc.", "I also have an M.Sc.", "Both are from Osmania University."]),
+  "a degree at the end of a sentence still starts the next sentence",
+);
+
+const usLines = toSpeakingChunks("I worked with a U.S. team. I shipped the API. The stores call it at checkout.")
+  .filter((chunk) => chunk.kind === "prose")
+  .map((chunk) => chunk.text);
+assert(usLines[0] === "I worked with a U.S. team.", "U.S. stays inside the sentence");
+assert(usLines[1] === "I shipped the API.", "the next sentence after U.S. still breaks");
+
+const vsLines = toSpeakingChunks("A list vs. Redis grows differently. Then we stop. That is the tradeoff.")
+  .filter((chunk) => chunk.kind === "prose")
+  .map((chunk) => chunk.text);
+assert(vsLines[0] === "A list vs. Redis grows differently.", "vs. stays inside the sentence");
+
 console.log("speakingChunks.verify: all checks passed");

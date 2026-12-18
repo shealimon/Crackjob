@@ -60,3 +60,6 @@ website/benchmarks/stt-accuracy/.cache/
 website/benchmarks/stt-accuracy/results/
 website/benchmarks/stt-accuracy/user-audio/*
 !website/benchmarks/stt-accuracy/user-audio/.gitkeep
+
+.vercel
+.env*

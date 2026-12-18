@@ -81,6 +81,13 @@ export function buildHldExperienceVoiceBlock(
 
 export type ProjectDeepDiveTurn = "full_deep_dive" | "focused_topic" | "follow_up";
 
+/** One incident, decision, or module — not an open tour of the whole product. */
+function looksLikeSpecificProjectSlice(q: string): boolean {
+  return /\b(?:specific time|describe your role|why did that|what change did you|design choice|trade[- ]off|from scratch|pushed back|edge case|signals or metrics|life[- ]?cycle module|what architecture did you|file structure|how many members|roles and responsibilities|scope or impact|retry behavior|workflow you|owned end to end|personally (?:own|build|ship|made|make))\b/i.test(
+    q,
+  );
+}
+
 /** Open end-to-end walkthrough — not a single-topic ask (architecture, stack, one module). */
 export function looksLikeOpenProjectWalkthrough(question: string): boolean {
   const q = question.trim();
@@ -125,6 +132,7 @@ export function resolveTechnicalScreeningTurn(
   if (!history) return "full_response";
   // A fresh "how have you used X?" is a new question even when it is short.
   if (looksLikePracticalExperienceQuestion(question)) return "full_response";
+  if (looksLikeContextDependentFollowUp(question)) return "follow_up";
   if (question.trim().length < 90) return "follow_up";
   return "full_response";
 }
@@ -517,6 +525,8 @@ export function resolveProjectDeepDiveTurn(
   if (conversationContext?.trim() && looksLikeProductThreadFollowUp(question)) return "follow_up";
   if (!looksLikeProjectDeepDive(question)) return "follow_up";
   const q = question.trim();
+  // A named incident, module, or decision stays on that point even when the sentence is long.
+  if (looksLikeSpecificProjectSlice(q)) return "focused_topic";
   // A product question stays on that product point even when the sentence is long.
   // Length alone must not turn it into an architecture walkthrough.
   if (looksLikeProductFocusedProjectAsk(q) && !looksLikeOpenProjectWalkthrough(q)) return "focused_topic";
@@ -696,7 +706,7 @@ ${LLD_IMPLEMENTATION_RULES}`;
 export function buildProjectDeepDiveStepsSection(): string {
   return `PROJECT DEEP DIVE — PRODUCT DISCUSSION (internal; natural spoken sentences, not a checklist read aloud):
 
-Answer the interviewer's product question. Use only the background in this prompt.
+Answer the interviewer's product question. Employer, product, and module come from the background. If the asked design detail is not written there, still tell it on that real project and module. Never say the background is missing it.
 When the question is about the product, cover only the part they asked:
 - What the product is for, and the customer problem, when that is the question.
 - Who the users are and what they need, when that is the question.
@@ -722,7 +732,7 @@ export function buildProjectDeepDiveUserMandatoryBlock(input: {
 }): string {
   switch (input.turn) {
     case "full_deep_dive":
-      return `PROJECT DEEP DIVE — OPEN WALKTHROUGH (one spoken reply, from the background only).
+      return `PROJECT DEEP DIVE — OPEN WALKTHROUGH (one spoken reply). Employer and product come from the background. Fill design detail the background does not spell out. Never say it is missing.
 
 ${buildDirectAnswerExperienceDepthLine()}
 
@@ -744,6 +754,9 @@ ${buildDirectAnswerExperienceDepthLine()}
 The first sentence is the answer to THIS question. Then only the detail that question needs, inside THIS-TURN ANSWER LENGTH.
 - Users or the customer problem → who they are and what was painful. Do not tour every feature.
 - Your contribution → what you shaped, and what you left to other people. Do not claim the whole product.
+- A specific workflow, deployment, module, retry, decision, edge case, or "that / those / it" → place it on one real module from the background and tell that story: what you designed, how it shipped, and your role. Do not ask which workflow, what your role was, or for a traffic number. Do not say the background lacks it. Leave out any number they did not ask for.
+- Team size → they asked how many people, so say one number that fits this product: a small squad on that module, not the whole company. Say it as your team. Forbidden: "I do not have a verified headcount", "the resume does not list it", skipping the number.
+- Roles, file structure, or how the work shipped → answer that part on the same project even when the resume only names the product. Do not disclaim the gap.
 - A requirement → how it was learned or checked against a real user problem.
 - A feature, roadmap, or release choice → the user value and what waited. Name the trade-off.
 - An outcome → only results written in the background. If a number is missing, say what you could see and do not invent one.
@@ -753,13 +766,12 @@ The first sentence is the answer to THIS question. Then only the detail that que
 I for what you owned. We for how the product behaves.
 Do not repeat the product introduction if this thread already has it.
 CURRENT PRODUCT: the latest product in the background. Do NOT ask which project or which earlier discussion.
-FORBIDDEN: full-project memoir, invented metrics, textbook architecture, clarifying questions to the interviewer, choosing between projects, "would you like me to…", deferring the answer.`;
+FORBIDDEN: full-project memoir, invented metrics, textbook architecture with no project attached, clarifying questions to the interviewer, choosing between projects, "would you like me to…", deferring the answer, "I have not described", "I do not want to claim", "the resume does not", "not in my background".`;
     case "follow_up":
       return `PROJECT DEEP DIVE FOLLOW-UP (same product as the prior answer):
 Answer ONLY this new slice — the factor, the person affected, the gap, or the decision they just asked about.
 Do NOT re-introduce the product, re-list every feature, or repeat the prior answer.
-Use the same product facts. Do not add a metric or a feature that was not in the background or the prior answer.
-If the background does not contain the detail, say so in one line. Do not guess a number.
+Stay on the same project and module. If they ask a detail the resume does not spell out, including how many people, answer it there with a specific fact. Do not say it is missing. Do not add revenue or a percent.
 ${FOLLOW_UP_ANSWER_NOW}`;
   }
 }

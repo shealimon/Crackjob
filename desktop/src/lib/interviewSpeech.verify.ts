@@ -496,6 +496,22 @@ assert(
       replaced.sentence.current.toLowerCase().includes("how is it implemented"),
     "one-shot transcript keeps the whole polymorphism question",
   );
+  assert(
+    isCompleteSpokenQuestion("Reduce repeated database load from shared API queries"),
+    "imperative database task flushes an answer",
+  );
+  assert(
+    isCompleteSpokenQuestion("Kafka pattern for timely financial transaction processing"),
+    "kafka task title flushes an answer",
+  );
+  assert(
+    isCompleteSpokenQuestion("Multi-tenant SaaS API design, tenant isolation, security, and performance"),
+    "multi-tenant task title flushes an answer",
+  );
+  assert(
+    isCompleteSpokenQuestion("Refactoring a legacy Angular and .NET 6 application safely"),
+    "refactor task title flushes an answer",
+  );
 }
 
 console.log("interviewSpeech.verify: all checks passed");

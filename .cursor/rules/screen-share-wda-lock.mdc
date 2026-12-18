@@ -22,8 +22,9 @@ alwaysApply: true
 - Use `SetWindowDisplayAffinity(..., WDA_EXCLUDEFROMCAPTURE)`.
 - **Never** treat `WDA_MONITOR` as success — it paints a **black box** of the app shape in Meet.
 - If affinity is `WDA_MONITOR`, clear it and set `EXCLUDEFROMCAPTURE` only (`fix_monitor_affinity` / `restore_exclude_affinity`).
-- Opaque host windows (`tauri.conf.json`: `transparent: false`, solid `backgroundColor`).
-- WebView2 background must stay **opaque** (`A: 255`). Do **not** set `A: 0` — it breaks WDA.
+- Clear host (`tauri.conf.json`: `transparent: true`, `backgroundColor: #00000000`). No acrylic — it paints a white sheet over the whole window. Glass is only the CSS panels.
+- WebView2 background stays **clear** (`A: 0`) so the desktop shows through the acrylic blur. Do **not** put back the solid `#241810` / `A: 255` fill.
+- After `set_effects` (acrylic), re-apply `WDA_EXCLUDEFROMCAPTURE`.
 - `contentProtected: true` on main/overlay windows is required.
 - Capture exclusion stays ON unless `CRACK_ALLOW_CAPTURE=1`.
 
@@ -45,7 +46,7 @@ alwaysApply: true
 - Hiding main/overlay when `is_active_screen_share()` becomes true
 - `window.hide()` for Ctrl+B while capture exclusion is enabled
 - Accepting `WDA_MONITOR` as “protected”
-- Transparent window / `SetDefaultBackgroundColor` with `A: 0` for main/overlay
+- Solid chocolate window fill (`#241810` / WebView `A: 255`) — the shell is glass now
 - Clearing WDA every N ms during an active share
 - “Meet ignores WDA so always local-hide” fallbacks
 
